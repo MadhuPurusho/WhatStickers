@@ -1,0 +1,11 @@
+node_modules/
+.wa-auth*/
+creds.json
+session.enc
+session-*.tmp
+.env
+.env.*
+.DS_Store
+*.[mM][pP]4
+*.[wW][eE][bB][pP]
+*.[oO][gG][gG]

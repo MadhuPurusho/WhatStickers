@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: sticker-source:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Sticker Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script defer src="./preview.js"></script>
+  <script defer src="./studio.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Sticker Studio</span>
+    </div>
+    <div class="account">
+      <span class="session-state" id="session-state"><span class="dot"></span><span id="session-label">WhatsApp not linked</span></span>
+      <button class="quiet-button" id="manage-link">Link device</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <header class="intro">
+      <h1>Make a sound sticker<span>.</span></h1>
+      <p>Turn an MP4 into a WhatsApp sticker with its original sound.</p>
+    </header>
+
+    <div class="editor">
+      <section class="panel editor-panel" aria-labelledby="editor-heading">
+        <div class="panel-header">
+          <h2 id="editor-heading">Edit clip</h2>
+        </div>
+        <div class="editor-content">
+          <div id="dropzone" class="dropzone">
+            <div class="drop-empty" id="drop-empty">
+              <span class="upload-icon" aria-hidden="true">↑</span>
+              <strong>Drop an MP4 here</strong>
+              <button class="text-button" id="pick-video">Choose a video</button>
+            </div>
+            <div class="file-details" id="file-details" hidden>
+              <span class="file-icon" aria-hidden="true">▶</span>
+              <div class="file-text">
+                <strong id="file-name"></strong>
+                <span id="file-meta"></span>
+              </div>
+              <button class="quiet-button" id="change-video">Replace</button>
+            </div>
+          </div>
+
+          <div class="trim-group">
+            <div class="trim-header">
+              <h3>Clip range</h3>
+              <span>Up to 10 seconds</span>
+            </div>
+            <div class="time-fields">
+              <label for="start">Start time
+                <span class="number-input"><input id="start" type="number" min="0" step="0.01" value="0.00" disabled><span>s</span></span>
+              </label>
+              <label for="length">Clip length
+                <span class="number-input"><input id="length" type="number" min="0.02" max="10" step="0.01" value="10.00" disabled><span>s</span></span>
+              </label>
+            </div>
+            <label class="range-label" for="trim-slider">Scrub to choose a start</label>
+            <input id="trim-slider" class="trim-slider" type="range" min="0" max="1" step="0.01" value="0" disabled>
+            <div class="range-ends" aria-hidden="true"><span>0:00</span><span id="source-end">—</span></div>
+          </div>
+
+          <button class="primary-button convert" id="convert" disabled>
+            <span id="convert-label">Create sticker</span><span class="button-arrow" aria-hidden="true">→</span>
+          </button>
+          <button class="text-button cancel-convert" id="cancel-convert" hidden>Cancel conversion</button>
+        </div>
+      </section>
+
+      <section class="panel preview-panel" aria-labelledby="preview-heading">
+        <div class="panel-header preview-header">
+          <h2 id="preview-heading">Preview</h2>
+          <div class="switcher" aria-label="Preview views">
+            <button id="show-original" aria-pressed="false" disabled>Original</button>
+            <button id="show-sticker" aria-pressed="true" disabled>Sticker</button>
+          </div>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="empty-preview" id="empty-preview">
+            <div class="sticker-art" aria-hidden="true">
+              <span class="sound-bars"><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <p id="stage-caption">Your sticker will appear here</p>
+          </div>
+          <video id="original-video" controls playsinline preload="metadata" hidden></video>
+          <canvas id="sticker-canvas" width="512" height="512" aria-label="Generated sticker animation" hidden></canvas>
+          <span class="stage-label" id="stage-label" hidden></span>
+        </div>
+
+        <div class="transport">
+          <button id="play-sticker" class="play-button" aria-label="Play sticker" disabled>
+            <span class="play-symbol" aria-hidden="true"></span>
+          </button>
+          <div class="wave-track">
+            <div id="waveform" class="waveform" aria-hidden="true"></div>
+            <input id="playhead" type="range" min="0" max="1" value="0" step="0.001" aria-label="Sticker playback position" disabled>
+          </div>
+          <span id="playback-time" class="playback-time">0:00</span>
+          <button class="quiet-button audio-toggle" id="mute-sticker" aria-pressed="false" disabled>Mute</button>
+        </div>
+        <audio id="sticker-audio" preload="auto"></audio>
+
+        <div class="preview-footer">
+          <span id="output-spec" class="output-spec">WebP + Opus</span>
+          <div class="output-actions">
+            <button class="quiet-button" id="export" disabled>Export files</button>
+            <button class="send-button" id="send" disabled>Send to myself <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="status-row" id="status-row">
+      <span class="status-dot" aria-hidden="true"></span>
+      <p id="status" role="status">Choose an MP4 with an audio track to get started.</p>
+      <button class="text-button" id="reveal" hidden>Show files</button>
+    </div>
+  </main>
+
+  <dialog id="pairing" aria-labelledby="pair-title">
+    <div class="dialog-content">
+      <div class="dialog-heading">
+        <span class="brand-mark sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h2 id="pair-title">Link WhatsApp</h2>
+      </div>
+      <p>On your phone, open WhatsApp and choose <strong>Linked Devices → Link a device</strong>.</p>
+      <div class="qr-box">
+        <span class="pair-wait" id="pair-wait"><span class="spinner" aria-hidden="true"></span><span>Connecting to WhatsApp…</span></span>
+        <img id="pair-code" width="252" height="252" alt="QR code to link Sticker Studio to WhatsApp" hidden>
+      </div>
+      <div class="dialog-footer">
+        <p id="pair-message">Scan the QR code with your phone when it appears.</p>
+        <button class="quiet-button" id="cancel-pair">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="link-manager" aria-labelledby="manage-title">
+    <div class="dialog-content">
+      <div class="dialog-heading">
+        <span class="brand-mark sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h2 id="manage-title">WhatsApp link</h2>
+      </div>
+      <p id="link-details">This Mac has a saved WhatsApp session for sending stickers to Message yourself.</p>
+      <div class="dialog-footer manage-footer">
+        <button class="quiet-button" id="clear-link">Clear saved link</button>
+        <button class="send-button" id="close-manager">Done</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
