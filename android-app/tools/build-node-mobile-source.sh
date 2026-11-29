@@ -33,12 +33,11 @@ test "$(git -C "$WORK_DIR" rev-parse HEAD)" = "$SOURCE_COMMIT"
 
 python3 -m venv "$WORK_DIR/.venv"
 . "$WORK_DIR/.venv/bin/activate"
-python -m pip install --disable-pip-version-check setuptools
-(cd "$WORK_DIR" && ./scripts/prepare.sh)
+python -m pip install --disable-pip-version-check 'setuptools==84.2.1'
 
 mkdir -p "$APP_DIR/src/main/jniLibs/arm64-v8a" "$APP_DIR/src/main/jniLibs/x86_64" "$APP_DIR/src/main/cpp/node/include"
 (
-    cd "$WORK_DIR/out"
+    cd "$WORK_DIR"
     NODEJS_MOBILE_FLAVOR=lite ./tools/android_build.sh "$NDK_PATH" "$ANDROID_API" arm64
     NODEJS_MOBILE_FLAVOR=lite ./tools/android_build.sh "$NDK_PATH" "$ANDROID_API" x86_64
 )
@@ -46,6 +45,6 @@ mkdir -p "$APP_DIR/src/main/jniLibs/arm64-v8a" "$APP_DIR/src/main/jniLibs/x86_64
 cp "$WORK_DIR/out_android/arm64-v8a/libnode.so" "$APP_DIR/src/main/jniLibs/arm64-v8a/libnode.so"
 cp "$WORK_DIR/out_android/x86_64/libnode.so" "$APP_DIR/src/main/jniLibs/x86_64/libnode.so"
 rm -rf "$APP_DIR/src/main/cpp/node/include/node"
-cp -R "$WORK_DIR/out/include/node" "$APP_DIR/src/main/cpp/node/include/node"
+cp -R "$WORK_DIR/out_android/libnode/include/node" "$APP_DIR/src/main/cpp/node/include/node"
 test -s "$APP_DIR/src/main/cpp/node/include/node/node.h"
 printf 'Built pinned Node Mobile source %s for arm64-v8a and x86_64.\n' "$SOURCE_COMMIT"
