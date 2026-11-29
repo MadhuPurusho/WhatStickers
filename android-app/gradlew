@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+VERSION='8.14.8'
+SHA256='94da89692fc3ca6d2d0ce6bb48548762ea0f1897ba444286f5c7f3759c7af651'
+APP_HOME="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+CACHE_ROOT="${WHATSTICKERS_GRADLE_CACHE:-$HOME/.cache/whatstickers-gradle}"
+INSTALL_DIR="$CACHE_ROOT/gradle-$VERSION"
+
+if [ ! -x "$INSTALL_DIR/bin/gradle" ]; then
+    mkdir -p "$CACHE_ROOT"
+    TEMP_DIR="$(mktemp -d "$CACHE_ROOT/.gradle-download.XXXXXX")"
+    trap 'rm -rf "$TEMP_DIR"' EXIT HUP INT TERM
+    ZIP="$TEMP_DIR/gradle-$VERSION-bin.zip"
+    curl --fail --location --silent --show-error --connect-timeout 20 --max-time 900 \
+        --output "$ZIP" "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip"
+    if command -v shasum >/dev/null 2>&1; then
+        printf '%s  %s\n' "$SHA256" "$ZIP" | shasum -a 256 -c -
+    elif command -v sha256sum >/dev/null 2>&1; then
+        printf '%s  %s\n' "$SHA256" "$ZIP" | sha256sum -c -
+    else
+        echo 'Install shasum or sha256sum before using the Gradle bootstrap.' >&2
+        exit 1
+    fi
+    unzip -q "$ZIP" -d "$TEMP_DIR"
+    test -x "$TEMP_DIR/gradle-$VERSION/bin/gradle"
+    rm -rf "$INSTALL_DIR"
+    mv "$TEMP_DIR/gradle-$VERSION" "$INSTALL_DIR"
+    rm -rf "$TEMP_DIR"
+    trap - EXIT HUP INT TERM
+fi
+
+exec "$INSTALL_DIR/bin/gradle" --no-daemon -p "$APP_HOME" "$@"

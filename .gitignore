@@ -1,4 +1,13 @@
 node_modules/
+android-app/.gradle/
+android-app/local.properties
+android-app/app/build/
+android-app/app/src/main/jniLibs/*/libnode.so
+android-app/app/src/main/cpp/node/
+*.apk
+*.aab
+*.jks
+*.keystore
 .wa-auth*/
 creds.json
 session.enc

@@ -6,7 +6,7 @@ import {
   prepareWAMessageMedia,
   proto,
 } from '@whiskeysockets/baileys';
-import { canvasSize } from './media.mjs';
+import { canvasSize } from './sticker-constants.mjs';
 
 const { Message } = proto;
 const originalEncode = Message.encode;

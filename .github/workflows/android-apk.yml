@@ -1,0 +1,59 @@
+name: Android APK
+
+on:
+  push:
+    branches: [android]
+  pull_request:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out WhatStickers
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.12.0'
+
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'build-tools;36.0.0' \
+            'ndk;27.3.13750724' 'cmake;3.22.1'
+
+      - name: Build pinned Node 24 Android runtime from source
+        run: ./android-app/tools/build-node-mobile-source.sh
+
+      - name: Build debug APK
+        run: ./android-app/gradlew :app:assembleDebug
+
+      - name: Calculate APK checksum
+        run: sha256sum android-app/app/build/outputs/apk/debug/app-debug.apk > android-app/app/build/outputs/apk/debug/app-debug.apk.sha256
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WhatStickers-Android-debug
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

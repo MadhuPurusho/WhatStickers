@@ -1,0 +1,12 @@
+{
+  "name": "whatstickers-android-runtime",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "pino": "10.4.0"
+  }
+}

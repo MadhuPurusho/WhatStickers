@@ -2,12 +2,12 @@ import makeWASocket, { Browsers, DisconnectReason } from '@whiskeysockets/bailey
 import pino from 'pino';
 import { systemSession } from './system-session.mjs';
 
-export async function hasWhatsAppSession() {
-  return (await systemSession()).hasSession();
+export async function hasWhatsAppSession({ sessionStore } = {}) {
+  return (await (sessionStore ?? systemSession())).hasSession();
 }
 
-export async function forgetWhatsAppSession() {
-  await (await systemSession()).forget();
+export async function forgetWhatsAppSession({ sessionStore } = {}) {
+  await (await (sessionStore ?? systemSession())).forget();
 }
 
 function connect(auth, save, { onQr, signal }) {
@@ -51,8 +51,8 @@ function connect(auth, save, { onQr, signal }) {
   });
 }
 
-export async function withWhatsApp(action, { onQr, signal } = {}) {
-  return (await systemSession()).withState(async (state, saveCreds) => {
+export async function withWhatsApp(action, { onQr, signal, sessionStore } = {}) {
+  return (await (sessionStore ?? systemSession())).withState(async (state, saveCreds) => {
     let socket;
     let pendingSave = Promise.resolve();
     let saveError;

@@ -5,11 +5,10 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import bundledFfmpeg from 'ffmpeg-static';
+import { canvasSize, maxStickerBytes, maxVideoSeconds } from './sticker-constants.mjs';
 
 const run = promisify(execFile);
-export const canvasSize = 512;
-export const maxVideoSeconds = 10;
-export const maxStickerBytes = 500_000;
+export { canvasSize, maxStickerBytes, maxVideoSeconds } from './sticker-constants.mjs';
 export const ffmpegPath = process.env.FFMPEG_PATH ??
   (bundledFfmpeg && existsSync(bundledFfmpeg) ? bundledFfmpeg : 'ffmpeg');
 
