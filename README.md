@@ -17,7 +17,7 @@ Open the project in Android Studio and install the listed SDK components with SD
 
 ### Build on macOS
 
-The Node Mobile release archive is pinned by SHA-256 in the preparation script. This verifies the exact archive before its libraries and headers are extracted.
+The Node Mobile 24.22.1-0 Android archive is pinned by SHA-256 in the preparation script. The script verifies the archive before extracting its libraries and headers. The source-build script is also provided for Linux builds from the pinned Node Mobile commit.
 
 ```sh
 git clone --branch android --single-branch https://github.com/MadhuPurusho/WhatStickers.git
@@ -36,7 +36,7 @@ You can also copy the APK to your phone and open it there; Android will show its
 
 ### Build on Linux
 
-The pinned Node Mobile source build requires Linux. Install the SDK components above and set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to your SDK directory, then run:
+To build Node Mobile from its pinned source commit on Linux, install the SDK components above and set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to your SDK directory, then run:
 
 ```sh
 ./android-app/tools/build-node-mobile-source.sh
@@ -45,7 +45,7 @@ The pinned Node Mobile source build requires Linux. Install the SDK components a
 
 The source script checks out an exact Node Mobile commit and builds the arm64 and x86_64 libraries. Gradle verifies its own downloaded distribution checksum, installs the locked Node dependencies without running package install scripts, and stages the runtime into the app assets.
 
-GitHub Actions also builds a debug APK for pushes, pull requests, or manual runs on `android`. It source-builds the pinned Node runtime and uploads the APK plus a SHA-256 file as a short-lived artifact. The build workflow does not sign a release APK.
+GitHub Actions also builds a debug APK for pushes, pull requests, or manual runs on `android`. It downloads the version-pinned Node Mobile archive, verifies its SHA-256, and uploads the APK plus a SHA-256 file as a short-lived artifact. The build workflow does not sign a release APK.
 
 ### Use the Android app
 
@@ -65,7 +65,7 @@ Export works without linking WhatsApp. To revoke a linked device, use **WhatsApp
 - Full chat-history sync is disabled. WhatsApp still provides the linked device with the account and protocol information needed to operate it. While linking or sending, those credentials and protocol keys must be decrypted in app memory.
 - The saved session is encrypted with AES-256-GCM. Its key is held in Android Keystore and is non-exportable through the app; whether the device backs it with secure hardware depends on that device. App data backups and device-transfer backups are disabled.
 - The Node service and credential bridge bind only to `127.0.0.1` and require random, per-run bearer tokens. The Android network policy denies cleartext traffic outside the local loopback exception. The app also sets `FLAG_SECURE` to block ordinary screenshots and screen recording; this cannot stop a camera or a compromised/rooted device.
-- This app embeds Node 24 from the community-maintained `fogtape/nodejs-mobile` project, based on Node 24.22.1. The source workflow pins commit `b5bcc8d8e70f055333cd5efc317e3eb55bf0c9a5`; the macOS archive is separately SHA-256 pinned. The project is not an independent security audit, and the Android source package is not the official Node Mobile project. Review the [upstream notes](https://github.com/fogtape/nodejs-mobile/blob/recipe/docs/UPSTREAM-24.22.md) and [build notes](https://github.com/fogtape/nodejs-mobile/blob/recipe/docs/BUILDING.md) before changing that pin.
+- This app embeds Node 24 from the community-maintained `fogtape/nodejs-mobile` project, based on Node 24.22.1. The optional source-build script pins commit `b5bcc8d8e70f055333cd5efc317e3eb55bf0c9a5`; the Android archive used by CI is separately SHA-256 pinned. The project is not an independent security audit, and the Android source package is not the official Node Mobile project. Review the [upstream notes](https://github.com/fogtape/nodejs-mobile/blob/recipe/docs/UPSTREAM-24.22.md) and [build notes](https://github.com/fogtape/nodejs-mobile/blob/recipe/docs/BUILDING.md) before changing that pin.
 - Video conversion uses the pinned LGPL `ffmpeg-kit-full` dependency from the [maintained FFmpegKit project](https://github.com/ffmpegkit-maintained/ffmpeg). Review its license and notices before distributing a modified or bundled APK.
 
 ## Desktop app (`main` branch)

@@ -40,8 +40,8 @@ jobs:
             'platforms;android-36' 'build-tools;36.0.0' \
             'ndk;27.3.13750724' 'cmake;3.22.1'
 
-      - name: Build pinned Node 24 Android runtime from source
-        run: ./android-app/tools/build-node-mobile-source.sh
+      - name: Prepare pinned Node 24 Android runtime
+        run: ./android-app/tools/prepare-node-runtime.sh
 
       - name: Build debug APK
         run: ./android-app/gradlew :app:assembleDebug
