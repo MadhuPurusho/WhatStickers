@@ -96,7 +96,7 @@ internal class AndroidCredentialBridge {
     private fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        cipher.updateAAD(AAD)
+        cipher.updateAAD(AAD.toByteArray(Charsets.UTF_8))
         val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
         return "v1." + Base64.encodeToString(cipher.iv + encrypted, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
@@ -108,7 +108,7 @@ internal class AndroidCredentialBridge {
         val iv = packed.copyOfRange(0, IV_BYTES)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), javax.crypto.spec.GCMParameterSpec(TAG_BITS, iv))
-        cipher.updateAAD(AAD)
+        cipher.updateAAD(AAD.toByteArray(Charsets.UTF_8))
         return String(cipher.doFinal(packed.copyOfRange(IV_BYTES, packed.size)), Charsets.UTF_8)
     }
 
