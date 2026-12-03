@@ -37,7 +37,7 @@ function size(bytes) {
 }
 
 function controls() {
-  const locked = Boolean(busy);
+  const locked = !api || Boolean(busy);
   for (const id of ['pick-video', 'change-video', 'manage-link']) byId(id).disabled = locked;
   for (const control of [start, length, byId('convert')]) control.disabled = locked || !source;
   trim.disabled = locked || !sourceDuration || sourceDuration < 0.05;
@@ -75,17 +75,21 @@ function updateSession(next) {
 }
 
 async function perform(kind, callback) {
-  if (busy) return;
+  if (!api || busy) return;
   busy = kind;
   controls();
   try {
     await callback();
   } catch (error) {
+    const cancelled = error.code === 'ABORT_ERR' || error.code === 'AbortError';
     if (error.code === 'LINK_EXPIRED') updateSession('expired');
-    status(error.code === 'ABORT_ERR' || error.code === 'AbortError' ? 'Cancelled.' : error.message,
-      error.code === 'ABORT_ERR' || error.code === 'AbortError' ? '' : 'error');
+    const message = error.message === 'Connection Failure' ? 'Could not connect to WhatsApp.' : error.message;
+    status(cancelled ? 'Cancelled.' : message, cancelled ? '' : 'error');
+    if (pairing.open) {
+      if (cancelled) closePairing();
+      else showPairingError(kind, message, error.code !== 'LINK_EXPIRED');
+    }
   } finally {
-    if (kind === 'link' || kind === 'send') closePairing();
     busy = undefined;
     controls();
   }
@@ -142,25 +146,26 @@ function chooseVideo(method, ...args) {
 }
 
 for (const id of ['pick-video', 'change-video']) byId(id).addEventListener('click', () => chooseVideo('pick'));
-for (const event of ['dragover', 'drop']) {
-  window.addEventListener(event, dragEvent => {
-    if (dragEvent.dataTransfer?.types.includes('Files')) dragEvent.preventDefault();
-  });
+
+function canDropVideo() {
+  return Boolean(api) && !busy && !pairing.open && !manager.open;
 }
-dropzone.addEventListener('dragover', event => {
-  if (!busy && event.dataTransfer.types.includes('Files')) {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    dropzone.dataset.over = 'true';
-  }
-});
-dropzone.addEventListener('dragleave', event => {
-  if (!dropzone.contains(event.relatedTarget)) dropzone.dataset.over = 'false';
-});
-dropzone.addEventListener('drop', event => {
+
+window.addEventListener('dragover', event => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
   event.preventDefault();
-  dropzone.dataset.over = 'false';
-  if (busy) return;
+  const allowed = canDropVideo();
+  event.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+  dropzone.dataset.over = String(allowed);
+});
+window.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) delete dropzone.dataset.over;
+});
+window.addEventListener('drop', event => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  delete dropzone.dataset.over;
+  if (!canDropVideo()) return;
   if (event.dataTransfer.files.length !== 1) {
     status('Drop one MP4 at a time.', 'error');
     return;
@@ -223,12 +228,30 @@ window.addEventListener('sticker-preview-error', () => status('The audio preview
 
 function openPairing() {
   const image = byId('pair-code');
-  byId('cancel-pair').disabled = false;
+  const cancel = byId('cancel-pair');
+  cancel.disabled = false;
+  cancel.textContent = 'Cancel';
+  byId('pair-retry').hidden = true;
   byId('pair-message').textContent = 'Scan the QR code with your phone when it appears.';
   image.hidden = true;
   image.removeAttribute('src');
+  byId('pair-qr').hidden = false;
   byId('pair-wait').hidden = false;
   if (!pairing.open) pairing.showModal();
+  cancel.focus();
+}
+
+function showPairingError(kind, message, canRetry) {
+  byId('pair-code').removeAttribute('src');
+  byId('pair-qr').hidden = true;
+  byId('pair-message').textContent = message;
+  const close = byId('cancel-pair');
+  close.disabled = false;
+  close.textContent = 'Close';
+  const retry = byId('pair-retry');
+  retry.hidden = !canRetry;
+  retry.onclick = () => pairOrSend(kind);
+  (canRetry ? retry : close).focus();
 }
 
 function closePairing() {
@@ -238,8 +261,9 @@ function closePairing() {
 
 function pairOrSend(kind) {
   return perform(kind, async () => {
-    if (session === 'unlinked') openPairing();
+    if (session === 'unlinked' || pairing.open) openPairing();
     const result = await request(kind);
+    closePairing();
     updateSession('linked');
     if (kind === 'link') {
       status('WhatsApp linked. You can send stickers to Message yourself.', 'success');
@@ -273,6 +297,10 @@ byId('close-manager').addEventListener('click', () => manager.close());
 byId('send').addEventListener('click', () => pairOrSend('send'));
 
 function cancelPairing() {
+  if (!busy) {
+    closePairing();
+    return;
+  }
   byId('cancel-pair').disabled = true;
   byId('pair-message').textContent = 'Cancelling…';
   void request('cancel');
@@ -288,13 +316,13 @@ const conversionSteps = {
   compressing: 'Compressing animation to fit WhatsApp’s size limit…',
   audio: 'Matching the audio to the animation…',
 };
-api.onProgress(({ event, detail }) => {
+function onProgress({ event, detail }) {
   if (event === 'conversion') {
     byId('stage-caption').textContent = conversionSteps[detail];
     status(conversionSteps[detail]);
   }
   if (event === 'connecting') status('Connecting to WhatsApp…');
-  if (event === 'qr') {
+  if (event === 'qr' && (busy === 'link' || busy === 'send')) {
     if (!pairing.open) openPairing();
     byId('pair-wait').hidden = true;
     byId('pair-code').src = detail;
@@ -308,8 +336,16 @@ api.onProgress(({ event, detail }) => {
     status('Cancelling before closing…');
   }
   if (event === 'closeBusy') status('Wait for the current action to finish before closing Sticker Studio.');
-});
+}
 
-request('session').then(saved => updateSession(saved ? 'linked' : 'unlinked'))
-  .catch(error => status(error.message, 'error'));
+if (api) {
+  api.onProgress(onProgress);
+  request('session').then(saved => updateSession(saved ? 'linked' : 'unlinked'))
+    .catch(error => status(error.message, 'error'));
+} else {
+  byId('studio-description').textContent = 'Open Launch Sticker Studio.command in Finder to use Sticker Studio.';
+  byId('session-state').hidden = true;
+  byId('manage-link').textContent = 'Desktop app required';
+  byId('status-row').hidden = true;
+}
 controls();

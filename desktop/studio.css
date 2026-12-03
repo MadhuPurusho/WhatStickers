@@ -297,7 +297,7 @@ h2 { margin: 0; font-size: 17px; line-height: 1.2; letter-spacing: -.035em; font
   column-gap: 8px;
 }
 .output-spec { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.output-actions { display: flex; gap: 7px; }
+.output-actions, .pair-actions { display: flex; gap: 7px; }
 .status-row { display: flex; align-items: center; min-height: 38px; gap: 8px; margin: 12px 0 0; color: var(--muted); }
 .status-row p { margin: 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .status-dot { width: 6px; height: 6px; background: #8a9d7a; flex: none; border-radius: 50%; }

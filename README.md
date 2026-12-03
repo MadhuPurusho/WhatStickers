@@ -29,7 +29,7 @@ FFMPEG_PATH=/path/to/ffmpeg npm start
 
 ## Make a sticker
 
-1. Drop an MP4 onto **Edit clip** or select **Choose a video**.
+1. Drop an MP4 anywhere in the Sticker Studio window or select **Choose a video**.
 2. Set the **Start time** and **Clip length**. Use **Original** to find the part you want.
 3. Choose **Create sticker**, then listen to the result in **Preview**.
 4. Choose **Export files** to save the WebP and Ogg files in a new subfolder, or choose **Send to myself** to send a single sound sticker in WhatsApp.

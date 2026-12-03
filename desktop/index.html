@@ -17,14 +17,14 @@
     </div>
     <div class="account">
       <span class="session-state" id="session-state"><span class="dot"></span><span id="session-label">WhatsApp not linked</span></span>
-      <button class="quiet-button" id="manage-link">Link device</button>
+      <button class="quiet-button" id="manage-link" disabled>Link device</button>
     </div>
   </header>
 
   <main class="workspace">
     <header class="intro">
       <h1>Make a sound sticker<span>.</span></h1>
-      <p>Turn an MP4 into a WhatsApp sticker with its original sound.</p>
+      <p id="studio-description">Drop an MP4 anywhere in this window to make a WhatsApp sound sticker.</p>
     </header>
 
     <div class="editor">
@@ -36,7 +36,7 @@
           <div id="dropzone" class="dropzone">
             <div class="drop-empty" id="drop-empty">
               <span class="upload-icon" aria-hidden="true">↑</span>
-              <strong>Drop an MP4 here</strong>
+              <strong>Drop an MP4</strong>
               <button class="text-button" id="pick-video">Choose a video</button>
             </div>
             <div class="file-details" id="file-details" hidden>
@@ -132,13 +132,16 @@
         <h2 id="pair-title">Link WhatsApp</h2>
       </div>
       <p>On your phone, open WhatsApp and choose <strong>Linked Devices → Link a device</strong>.</p>
-      <div class="qr-box">
+      <div class="qr-box" id="pair-qr">
         <span class="pair-wait" id="pair-wait"><span class="spinner" aria-hidden="true"></span><span>Connecting to WhatsApp…</span></span>
         <img id="pair-code" width="252" height="252" alt="QR code to link Sticker Studio to WhatsApp" hidden>
       </div>
       <div class="dialog-footer">
-        <p id="pair-message">Scan the QR code with your phone when it appears.</p>
-        <button class="quiet-button" id="cancel-pair">Cancel</button>
+        <p id="pair-message" role="status">Scan the QR code with your phone when it appears.</p>
+        <div class="pair-actions">
+          <button class="quiet-button" id="cancel-pair">Cancel</button>
+          <button class="send-button" id="pair-retry" hidden>Try again</button>
+        </div>
       </div>
     </div>
   </dialog>
