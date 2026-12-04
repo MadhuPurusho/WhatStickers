@@ -8,7 +8,26 @@ WhatStickers turns an MP4 into an animated WhatsApp sticker with its original so
 
 This is an unofficial WhatsApp client. Sound playback requires a WhatsApp client that supports sound stickers.
 
-## Install on macOS
+## Native macOS development
+
+The `native` branch builds **Sticker Studio.app** with a SwiftUI window and the native WhatsApp sender. To build it, install the Xcode Command Line Tools and Go 1.27.4. Set `FFMPEG_PATH` to a native FFmpeg executable with `libwebp_anim` and `libopus`, or use the development copy installed by `npm ci`.
+
+```sh
+./native/build.sh
+open "native/.build/Sticker Studio.app"
+./native/test.sh
+```
+
+Drop an MP4 into the window or choose one with the file picker. Set a start time and length, then choose **Create sticker**. From the preview you can export locally or choose **Send to myself**. To pair ahead of time, choose **WhatsApp → Link device** and scan the QR code in the window from **Linked devices** on your phone. The app bundles the CLI and FFmpeg, so opening the built bundle does not require the build tools.
+
+```sh
+./native/.build/sticker clip.mp4 --export ./new-export
+./native/.build/sticker clip.mp4
+```
+
+The GUI and CLI share an encrypted session in `~/Library/Application Support/Sticker Studio/native/`. The encryption key is in macOS Keychain under **Sticker Studio Native**. Existing Electron users pair the native app as a new device. The build is signed for local development. Live pairing and playback should be checked in **Message yourself** before release.
+
+## Install the Electron app on macOS
 
 Install [Node.js](https://nodejs.org/en/download) 22.12 or newer and Git. The desktop app has been tested on macOS.
 

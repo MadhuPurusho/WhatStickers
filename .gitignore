@@ -9,3 +9,4 @@ session-*.tmp
 *.[mM][pP]4
 *.[wW][eE][bB][pP]
 *.[oO][gG][gG]
+/native/.build/
