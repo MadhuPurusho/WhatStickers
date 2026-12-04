@@ -13,16 +13,16 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>0.3.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>MP4 or MOV video</string>
+            <string>Video or GIF</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
             <key>LSHandlerRank</key>
@@ -31,6 +31,9 @@
             <array>
                 <string>public.mpeg-4</string>
                 <string>com.apple.quicktime-movie</string>
+                <string>com.apple.m4v-video</string>
+                <string>org.webmproject.webm</string>
+                <string>com.compuserve.gif</string>
             </array>
         </dict>
     </array>

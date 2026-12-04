@@ -7,6 +7,10 @@ session-*.tmp
 .env.*
 .DS_Store
 *.[mM][pP]4
+*.[mM][oO][vV]
+*.[mM]4[vV]
+*.[wW][eE][bB][mM]
+*.[gG][iI][fF]
 *.[wW][eE][bB][pP]
 *.[oO][gG][gG]
 /native/.build/

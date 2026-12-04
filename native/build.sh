@@ -8,24 +8,37 @@ if [ ! -x "$ffmpeg_bin" ]; then
     exit 1
 fi
 arch=$(uname -m)
+source_root="$PWD"
 if ! lipo "$ffmpeg_bin" -verify_arch "$arch"; then
     echo "FFmpeg needs a native $arch slice." >&2
+    exit 1
+fi
+if ! "$ffmpeg_bin" -hide_banner -filters | awk '$2 == "drawtext" {draw=1} $2 == "lutyuv" {color=1} END {exit !(draw && color)}' ||
+   ! "$ffmpeg_bin" -hide_banner -demuxers | awk '$2 == "gif" {gif=1} $2 == "matroska,webm" {webm=1} END {exit !(gif && webm)}'; then
+    echo 'Use a full FFmpeg build with drawtext, lutyuv, GIF, and WebM support.' >&2
     exit 1
 fi
 
 app='.build/WhatStickers.app'
 bin="$app/Contents/MacOS"
 resources="$app/Contents/Resources"
-mkdir -p "$bin" "$resources"
+swift_modules=${WHATSTICKERS_SWIFT_CACHE:-$PWD/.build/SwiftModules}
+mkdir -p "$bin" "$resources" "$swift_modules"
 cp Info.plist "$app/Contents/Info.plist"
 cp ../LICENSE "$resources/WhatStickers-LICENSE"
 cp Assets/WhatStickers.icns "$resources/WhatStickers.icns"
 (cd sender && MACOSX_DEPLOYMENT_TARGET=14.0 \
     CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -mmacosx-version-min=14.0" \
-    go build -trimpath -o "../$bin/sticker-sender" .)
-swiftc -target "$arch-apple-macos14.0" -O -parse-as-library Sources/Media.swift Sources/StickerCLI.swift -o "$bin/sticker"
+    go build -trimpath -buildvcs=false -o "../$bin/sticker-sender" .)
 swiftc -target "$arch-apple-macos14.0" -O -parse-as-library \
+    -module-cache-path "$swift_modules" \
+    -file-prefix-map "$source_root=WhatStickers/native" \
+    Sources/Media.swift Sources/StickerCLI.swift -o "$bin/sticker"
+swiftc -target "$arch-apple-macos14.0" -O -parse-as-library \
+    -module-cache-path "$swift_modules" \
+    -file-prefix-map "$source_root=WhatStickers/native" \
     Sources/Media.swift Sources/WhatsAppHelper.swift Sources/StickerPreview.swift \
+    Sources/StickerLibrary.swift Sources/StickerBatch.swift Sources/StickerTools.swift \
     Sources/StudioModel.swift Sources/WhatStickers.swift -o "$bin/WhatStickers"
 cp "$ffmpeg_bin" "$bin/ffmpeg"
 for notice in LICENSE README; do

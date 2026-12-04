@@ -27,6 +27,29 @@ struct PreviewAssets: Sendable {
       return end
     }
 
+    guard let sound = media.audio else {
+      let samples = max(1, media.durationMs * 8)
+      let bytes = samples * 2
+      var wave = Data()
+      func append(_ number: UInt32, bytes: Int) {
+        for offset in 0..<bytes { wave.append(UInt8(truncatingIfNeeded: number >> (offset * 8))) }
+      }
+      wave.append(contentsOf: "RIFF".utf8)
+      append(UInt32(bytes + 36), bytes: 4)
+      wave.append(contentsOf: "WAVEfmt ".utf8)
+      append(16, bytes: 4)
+      append(1, bytes: 2)
+      append(1, bytes: 2)
+      append(8000, bytes: 4)
+      append(16000, bytes: 4)
+      append(2, bytes: 2)
+      append(16, bytes: 2)
+      wave.append(contentsOf: "data".utf8)
+      append(UInt32(bytes), bytes: 4)
+      wave.append(Data(count: bytes))
+      return PreviewAssets(wave: wave, frames: frames, frameEnds: times, levels: [])
+    }
+
     let files = FileManager.default
     let dir = files.temporaryDirectory.appendingPathComponent("preview-" + UUID().uuidString)
     try files.createDirectory(
@@ -35,7 +58,7 @@ struct PreviewAssets: Sendable {
     let ogg = dir.appendingPathComponent("audio.ogg")
     let wav = dir.appendingPathComponent("audio.wav")
     let raw = dir.appendingPathComponent("waveform.raw")
-    try media.audio.write(to: ogg)
+    try sound.write(to: ogg)
     try await converter.encode([
       "-protocol_whitelist", "file,pipe", "-i", ogg.path,
       "-c:a", "pcm_s16le", wav.path, "-c:a", "pcm_s16le", "-f", "s16le", raw.path,

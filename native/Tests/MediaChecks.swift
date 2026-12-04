@@ -2,6 +2,15 @@ import AVFoundation
 import Foundation
 
 @main struct MediaChecks {
+  static func alpha(_ image: CGImage, x: Int, y: Int) -> UInt8 {
+    let pixel = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))!
+    let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+      bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    return context.data!.assumingMemoryBound(to: UInt8.self)[3]
+  }
+
   static func main() async throws {
     let base = URL(fileURLWithPath: CommandLine.arguments[1])
     let ffmpeg = URL(fileURLWithPath: CommandLine.arguments[2])
@@ -21,6 +30,13 @@ import Foundation
     let preview = try await PreviewAssets.make(full, converter: encoder)
     precondition(preview.frames.count == full.frameTimes.count)
     precondition(preview.frames.allSatisfy { $0.width == 512 && $0.height == 512 })
+    precondition(alpha(preview.frames[0], x: 256, y: 0) == 0, "Fit lost its transparent padding")
+    precondition(alpha(preview.frames[0], x: 256, y: 256) == 255, "Fit hid the video content")
+    let fill = try await encoder.convert(source, duration: 1, framing: .fill)
+    let fillPreview = try await PreviewAssets.make(fill, converter: encoder)
+    let fillFrame = fillPreview.frames[0]
+    precondition(fillFrame.width == 512 && fillFrame.height == 512 && fill.sticker.count <= 500_000)
+    precondition(alpha(fillFrame, x: 256, y: 0) == 255, "Fill did not reach the canvas edge")
     precondition(preview.levels.count == 36 && preview.levels.contains { $0 > 0 })
     precondition(preview.frame(at: 0) === preview.frames.first)
     precondition(preview.frame(at: 10) === preview.frames.last)
@@ -39,6 +55,26 @@ import Foundation
       _ = try await encoder.convert(silent)
       fatalError("Accepted silent clip")
     } catch let error as StudioError { precondition(error.message.contains("audio track")) }
+    let appearance = Converter.Appearance(caption: "100% ready: clip's caption",
+                                          placement: .top, color: .monochrome)
+    let styled = try await encoder.convert(silent, appearance: appearance, allowSilent: true)
+    precondition(styled.audio == nil)
+    let silentPreview = try await PreviewAssets.make(styled, converter: encoder)
+    let silentPlayer = try AVAudioPlayer(data: silentPreview.wave)
+    precondition(abs(silentPlayer.duration - Double(styled.durationMs) / 1000) < 0.001)
+    precondition(silentPreview.levels.isEmpty)
+
+    let library = StickerLibrary(directory: base.appendingPathComponent("library"))
+    let saved = try library.save(styled, source: silent, start: 0, length: 0.5,
+                                 framing: .fit, appearance: appearance)
+    let reopened = try library.entries().first!
+    precondition(reopened.id == saved.id && reopened.appearance == appearance)
+    let savedMedia = try library.media(for: reopened)
+    precondition(savedMedia.sticker == styled.sticker && savedMedia.audio == nil)
+    let exported = try savedMedia.export(in: base, name: "export", format: .files)
+    precondition(exported.lastPathComponent == "export-2")
+    let exportedNames = try FileManager.default.contentsOfDirectory(atPath: exported.path)
+    precondition(exportedNames == ["sticker.webp"])
     let task = Task { try await encoder.convert(source) }
     try await Task.sleep(for: .milliseconds(50))
     task.cancel()

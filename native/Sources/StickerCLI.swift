@@ -3,7 +3,7 @@ import Foundation
 
 @main
 struct StickerCLI {
-  static let usage = "Usage: sticker CLIP.(mp4|mov) [--export NEW_DIRECTORY]"
+  static let usage = "Usage: sticker CLIP.(mp4|mov|m4v|webm|gif) [--export NEW_DIRECTORY]"
   static func run(_ args: [String]) async throws {
     if args == ["--help"] || args == ["-h"] {
       print(usage)
@@ -31,11 +31,12 @@ struct StickerCLI {
     let ffmpeg =
       ProcessInfo.processInfo.environment["FFMPEG_PATH"].map { URL(fileURLWithPath: $0) }
       ?? directory.appendingPathComponent("ffmpeg")
-    let media = try await Converter(ffmpeg: ffmpeg).convert(URL(fileURLWithPath: paths[0]))
+    let media = try await Converter(ffmpeg: ffmpeg).convert(URL(fileURLWithPath: paths[0]),
+                                                           allowSilent: destination != nil)
     try Task.checkCancellation()
     if let destination {
       try media.export(to: destination)
-      print("Exported sticker.webp and audio.ogg to \(destination.path)")
+      print("Exported \(media.audio == nil ? "sticker.webp" : "sticker.webp and audio.ogg") to \(destination.path)")
       return
     }
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent(

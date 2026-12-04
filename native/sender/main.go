@@ -34,8 +34,9 @@ func run(ctx context.Context, args []string, gui bool) error {
 		return nil
 	}
 	send := len(args) == 2 && args[0] == "send"
+	check := gui && len(args) == 1 && args[0] == "check"
 	local := gui && len(args) == 1 && (args[0] == "status" || args[0] == "clear")
-	if !(len(args) == 1 && args[0] == "link") && !send && !local {
+	if !(len(args) == 1 && args[0] == "link") && !send && !local && !check {
 		return errors.New(usage)
 	}
 	var m media
@@ -46,12 +47,16 @@ func run(ctx context.Context, args []string, gui bool) error {
 			return err
 		}
 	}
-	db, closeSession, err := session(ctx, !local)
+	requireLink := gui && (check || send)
+	db, closeSession, err := session(ctx, !local && !requireLink)
 	if err != nil {
 		return err
 	}
 	if db == nil {
 		report("status", "unlinked")
+		if requireLink {
+			return errors.New("No linked device. Use Link device to pair with WhatsApp.")
+		}
 		return nil
 	}
 	defer closeSession()
@@ -72,10 +77,15 @@ func run(ctx context.Context, args []string, gui bool) error {
 		report("status", status)
 		return nil
 	}
+	if requireLink && device.ID == nil {
+		report("status", "unlinked")
+		return errors.New("No linked device. Use Link device to pair with WhatsApp.")
+	}
 	store.SetOSInfo(appName, [3]uint32{1, 0, 0})
 	client := wa.NewClient(device, nil)
 	client.ManualHistorySyncDownload = true
 	ready := make(chan error, 1)
+	expired := errors.New("The WhatsApp link expired. Clear the saved link, then link the device again.")
 	notify := func(err error) {
 		select {
 		case ready <- err:
@@ -87,7 +97,7 @@ func run(ctx context.Context, args []string, gui bool) error {
 		case *events.Connected:
 			notify(nil)
 		case *events.LoggedOut:
-			notify(errors.New("device logged out. Link again"))
+			notify(expired)
 		case *events.ConnectFailure, *events.ClientOutdated:
 			notify(errors.New("WhatsApp refused this connection"))
 		}
@@ -138,6 +148,9 @@ func run(ctx context.Context, args []string, gui bool) error {
 			}
 		case err = <-ready:
 			if err != nil {
+				if gui && errors.Is(err, expired) {
+					report("status", "expired")
+				}
 				return err
 			}
 			if gui {
@@ -151,6 +164,9 @@ func run(ctx context.Context, args []string, gui bool) error {
 			}
 			sendCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
+			if gui {
+				report("sending", "")
+			}
 			id, err := sendSelf(sendCtx, client, m)
 			if err != nil {
 				return err

@@ -4,21 +4,41 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
+private final class PreviewFolder {
+  let url = FileManager.default.temporaryDirectory.appendingPathComponent("sticker-input-\(UUID())")
+
+  init() throws {
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+  }
+
+  deinit { try? FileManager.default.removeItem(at: url) }
+}
+
 @MainActor
 final class StudioModel: ObservableObject {
+  static let videoTypes = Converter.extensions.compactMap { UTType(filenameExtension: $0) }
+
   @Published private(set) var source: URL?
+  @Published private(set) var sourcePreviewURL: URL?
+  @Published private(set) var sourceHasAudio = true
   @Published private(set) var original: AVPlayer?
   @Published private(set) var sourceDuration = 0.0
   @Published var dropTarget = false
   @Published var confirmClear = false
-  @Published var start = 0.0
-  @Published var length = 10.0
+  @Published private(set) var start = 0.0
+  @Published private(set) var length = 10.0
+  @Published private(set) var framing = Converter.Framing.fit
+  @Published private(set) var appearance = Converter.Appearance()
   @Published private(set) var output: RenderedSticker?
+  @Published private(set) var outputSourceName: String?
+  @Published private(set) var savedID: UUID?
   @Published private(set) var preview: PreviewAssets?
-  @Published private(set) var status = "Choose an MP4 or MOV with sound."
+  @Published private(set) var status = "Choose a video or GIF."
   @Published private(set) var failed = false
   @Published private(set) var busy = false
-  @Published private(set) var linked = false
+  @Published private(set) var link = Link.unlinked
+  @Published private(set) var sendFailed = false
   @Published private(set) var qr: CGImage?
   @Published private(set) var exportURL: URL?
   @Published var view = PreviewMode.original
@@ -29,10 +49,33 @@ final class StudioModel: ObservableObject {
   }
 
   enum PreviewMode { case original, sticker }
+  enum Link: String {
+    case unlinked, linked, expired
+    var label: String {
+      switch self {
+      case .unlinked: return "WhatsApp not linked"
+      case .linked: return "WhatsApp linked"
+      case .expired: return "WhatsApp link expired"
+      }
+    }
+  }
+
+  private struct InputVideo {
+    let source: URL
+    let asset: AVURLAsset
+    let duration: Double
+    let hasAudio: Bool
+    let proxy: PreviewFolder?
+  }
+
+  var end: Double { min(sourceDuration, start + length) }
+  private var minimumLength: Double { min(0.02, sourceDuration) }
 
   private var audio: AVAudioPlayer?
+  private var proxy: PreviewFolder?
   private var job: Task<Void, Never>?
-  private let converter: Converter
+  let converter: Converter
+  let library = StickerLibrary()
   private let helper: WhatsAppHelper
   private let qrContext = CIContext()
 
@@ -65,13 +108,15 @@ final class StudioModel: ObservableObject {
   }
 
   func cancel() {
+    guard let job else { return }
     qr = nil
-    job?.cancel()
+    status = "Cancelling…"
+    job.cancel()
   }
 
   func choose() {
     let dialog = NSOpenPanel()
-    dialog.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
+    dialog.allowedContentTypes = Self.videoTypes
     dialog.begin { result in
       if result == .OK, let url = dialog.url { self.load(url) }
     }
@@ -79,46 +124,113 @@ final class StudioModel: ObservableObject {
 
   func load(_ url: URL) {
     run("Opening video…") {
-      guard ["mp4", "mov"].contains(url.pathExtension.lowercased()),
-        try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-      else {
-        throw StudioError("Choose a regular MP4 or MOV file.")
-      }
-      let asset = AVURLAsset(url: url)
-      let seconds = try await asset.load(.duration).seconds
-      guard seconds.isFinite, seconds > 0 else {
-        throw StudioError("The video has no usable duration.")
-      }
-      guard try await !asset.loadTracks(withMediaType: .audio).isEmpty else {
-        throw StudioError("The video needs an audio track.")
-      }
-      try Task.checkCancellation()
-      self.original?.pause()
-      self.clearOutput()
-      self.source = url
-      self.sourceDuration = seconds
-      self.start = 0
-      self.length = min(seconds, 10)
-      self.original = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-      self.view = .original
-      self.status = "Choose the start and length of your sticker."
+      let input = try await self.inputVideo(url)
+      self.setSource(input)
+      self.status = input.hasAudio ? "Choose the start and length of your sticker."
+        : "This source has no audio. Create a sticker to export as WebP."
     }
   }
 
-  func trimChanged() {
-    clearOutput()
-    let clampedStart = min(max(0, start), max(0, sourceDuration - 0.02))
-    if start != clampedStart { start = clampedStart }
-    let end = min(10, max(0, sourceDuration - start))
-    let clampedLength = min(max(0.02, length), end)
-    if length != clampedLength { length = clampedLength }
-    if view == .sticker { view = .original }
-    if busy { return }
-    status = "Ready to create a sticker."
+  private func inputVideo(_ url: URL) async throws -> InputVideo {
+    try Converter.validate(url)
+    let ext = url.pathExtension.lowercased()
+    var playableURL = url
+    var proxy: PreviewFolder?
+    if ext == "webm" || ext == "gif" {
+      status = "Preparing the source preview…"
+      let folder = try PreviewFolder()
+      playableURL = folder.url.appendingPathComponent("preview.mp4")
+      try await converter.encode(Converter.inputArguments(for: url) + [
+        "-map", "0:V:0", "-map", "0:a:0?",
+        "-vf", "scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+        "-c:v", "mpeg4", "-q:v", "5", "-pix_fmt", "yuv420p", "-c:a", "aac", playableURL.path,
+      ])
+      proxy = folder
+    }
+    let asset = AVURLAsset(url: playableURL)
+    let seconds: Double
+    let hasAudio: Bool
+    do {
+      seconds = try await asset.load(.duration).seconds
+      guard try await !asset.loadTracks(withMediaType: .video).isEmpty else {
+        throw StudioError("The file needs a video track. Choose another clip.")
+      }
+      hasAudio = try await !asset.loadTracks(withMediaType: .audio).isEmpty
+    } catch let error as StudioError {
+      throw error
+    } catch {
+      try Task.checkCancellation()
+      throw StudioError("This source could not be opened. Try a different clip.")
+    }
+    try Task.checkCancellation()
+    guard seconds.isFinite, seconds > 0 else {
+      throw StudioError("The video has no usable duration. Choose another clip.")
+    }
+    return InputVideo(source: url, asset: asset, duration: seconds, hasAudio: hasAudio, proxy: proxy)
   }
 
-  func seekOriginal() {
-    original?.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+  private func setSource(_ input: InputVideo?, start: Double = 0, length: Double = 10) {
+    original?.pause()
+    clearOutput()
+    let seconds = input?.duration ?? 0
+    source = input?.source
+    sourcePreviewURL = input?.asset.url
+    sourceHasAudio = input?.hasAudio ?? true
+    sourceDuration = seconds
+    self.start = min(max(0, start), max(0, seconds - minimumLength))
+    self.length = min(max(minimumLength, length), 10, seconds - self.start)
+    original = input.map { AVPlayer(playerItem: AVPlayerItem(asset: $0.asset)) }
+    proxy = input?.proxy
+    original?.seek(to: CMTime(seconds: self.start, preferredTimescale: 600))
+    view = .original
+  }
+
+  func setStart(_ time: Double) {
+    guard source != nil, !busy, time.isFinite else { return }
+    let from = min(max(0, time), max(0, sourceDuration - minimumLength))
+    setRange(start: from, length: min(length, sourceDuration - from), seek: from)
+  }
+
+  func setLength(_ seconds: Double) {
+    guard source != nil, !busy, seconds.isFinite else { return }
+    let duration = min(max(minimumLength, seconds), 10, sourceDuration - start)
+    setRange(start: start, length: duration, seek: start + duration)
+  }
+
+  func moveStart(_ time: Double) {
+    guard source != nil, !busy, time.isFinite else { return }
+    let from = min(max(0, end - 10, time), max(0, end - minimumLength))
+    setRange(start: from, length: min(10, end - from), seek: from)
+  }
+
+  private func setRange(start: Double, length: Double, seek: Double) {
+    guard self.start != start || self.length != length else { return }
+    self.start = start
+    self.length = length
+    editChanged()
+    original?.pause()
+    original?.seek(to: CMTime(seconds: max(0, min(seek, sourceDuration - 0.001)),
+                              preferredTimescale: 600),
+                   toleranceBefore: .zero, toleranceAfter: .zero)
+  }
+
+  func setFraming(_ framing: Converter.Framing) {
+    guard !busy, self.framing != framing else { return }
+    self.framing = framing
+    editChanged()
+  }
+
+  func setAppearance(_ appearance: Converter.Appearance) {
+    guard !busy, self.appearance != appearance else { return }
+    self.appearance = appearance
+    editChanged()
+  }
+
+  private func editChanged() {
+    if output != nil { clearOutput() }
+    view = .original
+    failed = false
+    status = "Ready to create a sticker."
   }
 
   private func clearOutput() {
@@ -127,6 +239,9 @@ final class StudioModel: ObservableObject {
     playing = false
     position = 0
     output = nil
+    outputSourceName = nil
+    savedID = nil
+    sendFailed = false
     preview = nil
     exportURL = nil
   }
@@ -137,31 +252,42 @@ final class StudioModel: ObservableObject {
       self.original?.pause()
       self.clearOutput()
       self.view = .original
-      let media = try await self.converter.convert(source, start: self.start, duration: self.length)
-      { [weak self] step in
-        Task { @MainActor in
-          if self?.busy == true && self?.output == nil { self?.status = step + "…" }
+      let media = try await self.converter.convert(
+        source, start: self.start, duration: self.length, framing: self.framing,
+        appearance: self.appearance, allowSilent: true
+      ) { @MainActor [weak self] step in
+        if !Task.isCancelled {
+          self?.status = step
         }
       }
-      self.output = media
-      self.status = "Preparing the sticker preview…"
-      do {
-        let assets = try await PreviewAssets.make(media, converter: self.converter)
-        try Task.checkCancellation()
-        let player = try AVAudioPlayer(data: assets.wave)
-        player.volume = self.muted ? 0 : 1
-        player.prepareToPlay()
-        self.audio = player
-        self.preview = assets
-        self.view = .sticker
-        self.status = "Sticker ready."
-      } catch is CancellationError {
-        self.clearOutput()
-        throw CancellationError()
-      } catch {
-        self.status = "You can still export or send this sticker. " + error.localizedDescription
-        self.failed = true
-      }
+      try Task.checkCancellation()
+      try await self.showSticker(media, sourceName: source.lastPathComponent)
+    }
+  }
+
+  private func showSticker(_ media: RenderedSticker, sourceName: String,
+                           savedID: UUID? = nil) async throws {
+    output = media
+    outputSourceName = sourceName
+    self.savedID = savedID
+    status = "Preparing the sticker preview…"
+    do {
+      let assets = try await PreviewAssets.make(media, converter: converter)
+      try Task.checkCancellation()
+      let player = try AVAudioPlayer(data: assets.wave)
+      player.volume = muted ? 0 : 1
+      player.prepareToPlay()
+      audio = player
+      preview = assets
+      view = .sticker
+      status = media.audio == nil ? "Sticker ready. This source has no audio, so export as WebP."
+        : "Sticker ready."
+    } catch is CancellationError {
+      clearOutput()
+      throw CancellationError()
+    } catch {
+      status = "You can still export this sticker. " + error.localizedDescription
+      failed = true
     }
   }
 
@@ -197,30 +323,40 @@ final class StudioModel: ObservableObject {
     audio.currentTime = position
   }
 
-  func export() {
-    guard let output, let source else { return }
-    let dialog = NSOpenPanel()
-    dialog.message = "Choose where to save sticker.webp and audio.ogg."
-    dialog.canChooseFiles = false
-    dialog.canChooseDirectories = true
-    dialog.canCreateDirectories = true
-    dialog.directoryURL = source.deletingLastPathComponent()
-    dialog.begin { result in
-      guard result == .OK, let directory = dialog.url else { return }
-      self.run("Exporting…") {
-        let stem = source.deletingPathExtension().lastPathComponent + "-sticker"
-        for number in 1...100 {
-          let destination = directory.appendingPathComponent(
-            number == 1 ? stem : "\(stem)-\(number)")
-          do {
-            try output.export(to: destination)
-            self.exportURL = destination.appendingPathComponent("sticker.webp")
-            self.status = "Exported to \(destination.lastPathComponent)."
-            return
-          } catch let error as POSIXError where error.code == .EEXIST {}
-        }
-        throw StudioError("Choose a folder with room for a new sticker export.")
-      }
+  func saveSticker() {
+    guard let output, let source, savedID == nil else { return }
+    run("Saving to library…") {
+      let entry = try self.library.save(output, source: source, start: self.start,
+                                        length: self.length, framing: self.framing,
+                                        appearance: self.appearance)
+      self.savedID = entry.id
+      self.status = "Saved to your sticker library."
+    }
+  }
+
+  func openSticker(_ entry: SavedSticker) {
+    run("Opening saved sticker…") {
+      let media = try self.library.media(for: entry)
+      let input = try? await self.inputVideo(entry.source)
+      try Task.checkCancellation()
+      self.setSource(input, start: entry.start, length: entry.length)
+      self.framing = entry.framing
+      self.appearance = entry.appearance ?? Converter.Appearance()
+      try await self.showSticker(media, sourceName: entry.sourceName, savedID: entry.id)
+    }
+  }
+
+  func removeSticker(_ entry: SavedSticker) throws {
+    try library.remove(entry)
+    if savedID == entry.id { savedID = nil }
+  }
+
+  func export(in directory: URL, name: String, format: RenderedSticker.ExportFormat) {
+    guard let output else { return }
+    run("Exporting…") {
+      let destination = try output.export(in: directory, name: name, format: format)
+      self.exportURL = destination
+      self.status = "Exported to \(destination.lastPathComponent)."
     }
   }
 
@@ -248,20 +384,42 @@ final class StudioModel: ObservableObject {
         try await self.helper.run(["link"]) { await self.receive($0) }
         return
       }
-      guard let output = self.output else { throw StudioError("Create a sticker first.") }
+      guard self.link == .linked else { throw StudioError("Link a device before sending.") }
+      guard let output = self.output, output.audio != nil else {
+        throw StudioError("Create a sticker with sound before sending.")
+      }
       let temp = FileManager.default.temporaryDirectory.appendingPathComponent(
         "sticker-send-" + UUID().uuidString)
       try output.export(to: temp)
       defer { try? FileManager.default.removeItem(at: temp) }
-      try await self.helper.run(["send", temp.path]) { await self.receive($0) }
+      do {
+        try await self.helper.run(["send", temp.path]) { await self.receive($0) }
+        self.sendFailed = false
+      } catch {
+        self.sendFailed = true
+        if error is CancellationError {
+          self.status = "Send cancelled. Check Message yourself before retrying."
+          return
+        }
+        if self.link != .linked { throw error }
+        if error.localizedDescription.contains("before retrying") { throw error }
+        throw StudioError("Check Message yourself before retrying. " + error.localizedDescription)
+      }
+    }
+  }
+
+  func checkConnection() {
+    run("Checking WhatsApp connection…") {
+      try await self.helper.run(["check"]) { await self.receive($0) }
+      self.status = "WhatsApp connection verified."
     }
   }
 
   private func receive(_ event: SenderEvent) async {
     switch event.kind {
-    case "status": linked = event.value == "linked"
+    case "status": link = event.value.flatMap(Link.init(rawValue:)) ?? .unlinked
     case "qr":
-      linked = false
+      link = .unlinked
       if let value = event.value {
         let encoder = CIFilter.qrCodeGenerator()
         encoder.message = Data(value.utf8)
@@ -275,9 +433,10 @@ final class StudioModel: ObservableObject {
       qr = nil
       status = "Device paired. Connecting…"
     case "connected":
-      linked = true
+      link = .linked
       qr = nil
       status = "Connected to WhatsApp."
+    case "sending": status = "Sending to Message yourself…"
     case "sent": status = "WhatsApp acknowledged the sticker. Check Message yourself for playback."
     default: break
     }
