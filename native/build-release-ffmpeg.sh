@@ -53,8 +53,8 @@ cd "$work/ffmpeg-8.1.4"
     --disable-ffplay --disable-ffprobe --disable-network --disable-x86asm \
     --disable-encoders --disable-muxers --disable-demuxers --disable-devices --disable-filters \
     --enable-libwebp --enable-libopus --enable-libfreetype --enable-libharfbuzz \
-    --enable-demuxer=mov,ogg,gif,matroska \
-    --enable-filter=aformat,format,aresample,anull,null,trim,atrim,fps,scale,setsar,pad,crop,lutyuv,drawtext,apad,testsrc2,sine,transpose,hflip,vflip,rotate \
+    --enable-demuxer=mov,ogg,gif,matroska,wav,mp3 \
+    --enable-filter=aformat,format,aresample,anull,null,trim,atrim,fps,scale,setsar,pad,crop,lutyuv,drawtext,apad,testsrc2,sine,transpose,hflip,vflip,rotate,aevalsrc,adelay,amix,color \
     --enable-muxer=webp,ogg,wav,pcm_s16le,mp4,hash \
     --enable-encoder=libwebp_anim,libopus,pcm_s16le,mpeg4,aac \
     --enable-indev=lavfi --enable-protocol=file,pipe

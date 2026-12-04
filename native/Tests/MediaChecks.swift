@@ -64,6 +64,34 @@ import Foundation
     precondition(abs(silentPlayer.duration - Double(styled.durationMs) / 1000) < 0.001)
     precondition(silentPreview.levels.isEmpty)
 
+    let noSourceAudio = try await encoder.convert(source, duration: 1, timeline: .init(sourceAudio: false))
+    precondition(noSourceAudio.audio == nil && !noSourceAudio.frameTimes.isEmpty)
+    let soundFile = base.appendingPathComponent("effect.wav")
+    try await encoder.encode(["-f", "lavfi", "-i", "sine=frequency=620:duration=0.18",
+                              "-c:a", "pcm_s16le", soundFile.path])
+    let edits = TimelineEdits(video: false, sourceAudio: false, effects: [
+      .init(sound: .chime, duration: 0.24, start: 0.40),
+      .init(sound: .file(soundFile), duration: 0.18, start: 0.85),
+      .init(sound: .file(base.appendingPathComponent("outside.wav")), duration: 0.18, start: 2),
+    ])
+    let audioOnly = try await encoder.convert(source, duration: 1.2, timeline: edits)
+    precondition(audioOnly.durationMs == 1200 && audioOnly.frameTimes == [600, 600])
+    let mixedPreview = try await PreviewAssets.make(audioOnly, converter: encoder)
+    let mixedPlayer = try AVAudioPlayer(data: mixedPreview.wave)
+    precondition(abs(mixedPlayer.duration - 1.2) < 0.025)
+    precondition(mixedPreview.frames.count == 2)
+    precondition(alpha(mixedPreview.frames[0], x: 20, y: 20) == 255)
+    precondition(mixedPreview.levels[0..<10].allSatisfy { $0 < 0.03 })
+    precondition(mixedPreview.levels[12..<18].contains { $0 > 0.2 })
+    precondition(mixedPreview.levels[26..<30].contains { $0 > 0.2 })
+    let withSource = try await encoder.convert(source, start: 1, duration: 1.2,
+      timeline: .init(effects: [edits.effects[0], edits.effects[1]]))
+    let withSourcePreview = try await PreviewAssets.make(withSource, converter: encoder)
+    precondition(withSourcePreview.levels[0] > 0.1)
+    let fitStill = try await encoder.convert(silent, duration: 0.14,
+      timeline: .init(effects: [.init(sound: .pop, duration: 0.18, start: 0)]))
+    precondition(fitStill.audio != nil)
+
     let library = StickerLibrary(directory: base.appendingPathComponent("library"))
     let saved = try library.save(styled, source: silent, start: 0, length: 0.5,
                                  framing: .fit, appearance: appearance)
@@ -75,6 +103,10 @@ import Foundation
     precondition(exported.lastPathComponent == "export-2")
     let exportedNames = try FileManager.default.contentsOfDirectory(atPath: exported.path)
     precondition(exportedNames == ["sticker.webp"])
+    let savedMix = try library.save(audioOnly, source: source, start: 0, length: 1.2,
+                                    framing: .fit, appearance: .init(), timeline: edits)
+    let reopenedMix = try library.entries().first { $0.id == savedMix.id }
+    precondition(reopenedMix?.timeline == edits)
     let task = Task { try await encoder.convert(source) }
     try await Task.sleep(for: .milliseconds(50))
     task.cancel()

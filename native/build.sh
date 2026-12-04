@@ -14,8 +14,9 @@ if ! lipo "$ffmpeg_bin" -verify_arch "$arch"; then
     exit 1
 fi
 if ! "$ffmpeg_bin" -hide_banner -filters | awk '$2 == "drawtext" {draw=1} $2 == "lutyuv" {color=1} END {exit !(draw && color)}' ||
-   ! "$ffmpeg_bin" -hide_banner -demuxers | awk '$2 == "gif" {gif=1} $2 == "matroska,webm" {webm=1} END {exit !(gif && webm)}'; then
-    echo 'Use a full FFmpeg build with drawtext, lutyuv, GIF, and WebM support.' >&2
+   ! "$ffmpeg_bin" -hide_banner -filters | awk '$2 == "aevalsrc" {effects=1} $2 == "amix" {mix=1} $2 == "adelay" {delay=1} $2 == "color" {canvas=1} END {exit !(effects && mix && delay && canvas)}' ||
+   ! "$ffmpeg_bin" -hide_banner -demuxers | awk '$2 == "gif" {gif=1} $2 == "matroska,webm" {webm=1} $2 == "wav" {wav=1} $2 == "mp3" {mp3=1} END {exit !(gif && webm && wav && mp3)}'; then
+    echo 'Use the full FFmpeg build from npm ci or rebuild the bundled FFmpeg.' >&2
     exit 1
 fi
 
@@ -33,13 +34,14 @@ cp Assets/WhatStickers.icns "$resources/WhatStickers.icns"
 swiftc -target "$arch-apple-macos14.0" -O -parse-as-library \
     -module-cache-path "$swift_modules" \
     -file-prefix-map "$source_root=WhatStickers/native" \
-    Sources/Media.swift Sources/StickerCLI.swift -o "$bin/sticker"
+    Sources/Media.swift Sources/TimelineEdits.swift Sources/StickerCLI.swift -o "$bin/sticker"
 swiftc -target "$arch-apple-macos14.0" -O -parse-as-library \
     -module-cache-path "$swift_modules" \
     -file-prefix-map "$source_root=WhatStickers/native" \
     Sources/Media.swift Sources/WhatsAppHelper.swift Sources/StickerPreview.swift \
     Sources/StickerLibrary.swift Sources/StickerBatch.swift Sources/StickerTools.swift \
-    Sources/StudioModel.swift Sources/WhatStickers.swift -o "$bin/WhatStickers"
+    Sources/StudioModel.swift Sources/TimelineEdits.swift Sources/TimelineEditor.swift \
+    Sources/WhatStickers.swift -o "$bin/WhatStickers"
 cp "$ffmpeg_bin" "$bin/ffmpeg"
 for notice in LICENSE README; do
     if [ -f "$ffmpeg_bin.$notice" ]; then cp "$ffmpeg_bin.$notice" "$resources/ffmpeg.$notice"; fi

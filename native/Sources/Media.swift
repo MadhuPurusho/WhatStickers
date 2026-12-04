@@ -199,6 +199,7 @@ struct Converter {
   func convert(
     _ input: URL, start: Double = 0, duration: Double = 10, framing: Framing = .fit,
     appearance: Appearance = Appearance(), allowSilent: Bool = false,
+    timeline: TimelineEdits = TimelineEdits(),
     progress: @Sendable (String) async -> Void = { _ in }
   ) async throws -> RenderedSticker {
     try Self.validate(input)
@@ -213,6 +214,7 @@ struct Converter {
     let webp = dir.appendingPathComponent("sticker.webp")
     let ogg = dir.appendingPathComponent("audio.ogg")
     let source = ["-ss", String(start)] + Self.inputArguments(for: input)
+    let effects = timeline.effects(in: duration)
     let finishingFilters = try appearance.filters(in: dir)
     let presets = [
       (15, 512, 70), (12, 384, 58), (10, 320, 46), (8, 256, 36), (6, 192, 26),
@@ -240,10 +242,13 @@ struct Converter {
       }
       if side != 512 { filters.append("scale=512:512") }
       filters += finishingFilters
+      let videoInput = timeline.video ? source : ["-f", "lavfi", "-i", "color=c=black:s=512x512"]
+      let videoFilters = timeline.video ? filters : finishingFilters
       try await encode(
-        source + [
+        videoInput + (timeline.video ? [] : ["-frames:v", "1"]) + [
           "-t", String(duration), "-map", "0:V:0", "-map_metadata", "-1",
-          "-vf", filters.joined(separator: ","), "-an", "-c:v", "libwebp_anim", "-quality",
+        ] + (videoFilters.isEmpty ? [] : ["-vf", videoFilters.joined(separator: ",")]) + [
+          "-an", "-c:v", "libwebp_anim", "-quality",
           String(quality),
           "-compression_level", "4", "-loop", "0", webp.path,
         ], workingDirectory: dir)
@@ -251,29 +256,88 @@ struct Converter {
         size <= 500_000
       else { continue }
       var sticker = try Data(contentsOf: webp)
-      let times = try normalize(&sticker, fps: fps)
+      var times = try normalize(&sticker, fps: fps)
+      if times.isEmpty && (!timeline.video || !effects.isEmpty) {
+        sticker = Self.holdFrame(sticker, milliseconds: max(20, Int((duration * 1000).rounded())))
+        if sticker.count > 500_000 { continue }
+        times = try normalize(&sticker, fps: fps)
+      }
       if times.isEmpty && size > 100_000 { continue }
       let ms = times.isEmpty ? Int((1000 / Double(fps)).rounded()) : times.reduce(0, +)
-      await progress("Matching audio to the animation…")
-      do {
-        try await encode(
-          source + [
-            "-t", String(Double(ms) / 1000), "-map", "0:a:0", "-map_metadata", "-1",
-            "-vn", "-af", "aresample=async=1:first_pts=0,apad", "-c:a", "libopus", "-ar", "48000",
-            "-ac", "1", "-b:a", "64k", "-application", "audio", ogg.path,
-          ])
-      } catch let error as StudioError where allowSilent && error.missingAudio {
+      if !timeline.sourceAudio && effects.isEmpty {
         return RenderedSticker(sticker: sticker, audio: nil, frameTimes: times, durationMs: ms)
       }
-      let audio = try Data(contentsOf: ogg)
-      guard audio.starts(with: "OggS".utf8),
-        audio.prefix(100).range(of: Data("OpusHead".utf8)) != nil
-      else {
-        throw StudioError("FFmpeg did not produce Opus audio.")
-      }
+      await progress("Matching audio to the animation…")
+      let audio = try await renderAudio(source: timeline.sourceAudio ? source : [], effects: effects,
+                                        duration: Double(ms) / 1000, allowSilent: allowSilent, to: ogg)
       return RenderedSticker(sticker: sticker, audio: audio, frameTimes: times, durationMs: ms)
     }
     throw StudioError("The sticker could not fit within the size limit. Try a shorter clip or simpler framing.")
+  }
+
+  private func renderAudio(source: [String], effects: [TimelineEdits.Effect], duration: Double,
+                           allowSilent: Bool, to ogg: URL) async throws -> Data? {
+    let opus = ["-t", String(duration), "-map_metadata", "-1", "-vn", "-c:a", "libopus",
+                "-ar", "48000", "-ac", "1", "-b:a", "64k", "-application", "audio", ogg.path]
+    let sync = "aresample=async=1:first_pts=0,apad"
+    do {
+      if effects.isEmpty {
+        try await encode(source + ["-map", "0:a:0", "-af", sync] + opus)
+      } else {
+        var inputs: [String] = []
+        var filters: [String] = []
+        if !source.isEmpty {
+          let wav = ogg.deletingLastPathComponent().appendingPathComponent("source.wav")
+          do {
+            try await encode(source + ["-map", "0:a:0", "-af", sync, "-t", String(duration),
+                                       "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", wav.path])
+            inputs += ["-f", "wav", "-i", wav.path]
+            filters.append("[0:a:0]anull[a0]")
+          } catch let error as StudioError where error.missingAudio {}
+        }
+        for effect in effects where effect.start < duration {
+          let index = filters.count
+          let samples = Int((effect.start * 48_000).rounded())
+          let length = min(effect.duration, duration - effect.start)
+          inputs += try effect.sound.inputArguments()
+          filters.append("[\(index):a:0]aresample=48000:first_pts=0,aformat=channel_layouts=mono,atrim=duration=\(length),adelay=\(samples)S[a\(index)]")
+        }
+        guard !filters.isEmpty else { return nil }
+        let tracks = filters.indices.map { "[a\($0)]" }.joined()
+        filters.append("\(tracks)amix=inputs=\(filters.count):dropout_transition=0,apad[mix]")
+        try await encode(inputs + ["-filter_complex", filters.joined(separator: ";"), "-map", "[mix]"] + opus)
+      }
+    } catch let error as StudioError where allowSilent && effects.isEmpty && error.missingAudio {
+      return nil
+    }
+    let audio = try Data(contentsOf: ogg)
+    guard audio.starts(with: "OggS".utf8),
+      audio.prefix(100).range(of: Data("OpusHead".utf8)) != nil
+    else { throw StudioError("FFmpeg did not produce Opus audio.") }
+    return audio
+  }
+
+  // libwebp emits a static image for identical frames. Give that image an animation duration for sound.
+  private static func holdFrame(_ webp: Data, milliseconds: Int) -> Data {
+    func littleEndian(_ value: Int, bytes: Int) -> [UInt8] {
+      (0..<bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+    }
+    func chunk(_ name: String, _ payload: Data) -> Data {
+      Data(name.utf8) + Data(littleEndian(payload.count, bytes: 4)) + payload
+    }
+    let dimension = littleEndian(511, bytes: 3)
+    let extended = webp[12...].starts(with: "VP8X".utf8)
+    let flags: UInt8 = extended ? webp[20] & 0x10 : 0
+    let image = webp.dropFirst(extended ? 30 : 12)
+    let canvas = chunk("VP8X", Data([flags | 2, 0, 0, 0] + dimension + dimension))
+    let animation = chunk("ANIM", Data(repeating: 0, count: 6))
+    let frames = [milliseconds / 2, (milliseconds + 1) / 2].reduce(into: Data()) { result, time in
+      let header = Array(repeating: UInt8(0), count: 6) + dimension + dimension
+        + littleEndian(time, bytes: 3) + [2]
+      result += chunk("ANMF", Data(header) + image)
+    }
+    let contents = Data("WEBP".utf8) + canvas + animation + frames
+    return chunk("RIFF", contents)
   }
 
   static func validate(_ input: URL) throws {

@@ -1,9 +1,9 @@
 import AVKit
-import Combine
 import SwiftUI
 
 @main
 struct WhatStickers: App {
+  static let timelineWindow = "timeline"
   @StateObject private var studio = StudioModel()
 
   var body: some Scene {
@@ -11,6 +11,11 @@ struct WhatStickers: App {
       StudioView(studio: studio)
     }
     .defaultSize(width: 1010, height: 680)
+
+    Window("Timeline Editor", id: Self.timelineWindow) {
+      TimelineEditor(studio: studio)
+    }
+    .defaultSize(width: 960, height: 740)
   }
 }
 
@@ -18,7 +23,7 @@ private struct StudioView: View {
   @ObservedObject var studio: StudioModel
   @StateObject private var batch = StickerBatch()
   @State private var tool: StudioTool?
-  private let timer = Timer.publish(every: 1 / 30, on: .main, in: .common).autoconnect()
+  @Environment(\.openWindow) private var openWindow
   private let green = Color(red: 0.10, green: 0.43, blue: 0.34)
 
   enum StudioTool: String, Identifiable {
@@ -86,8 +91,6 @@ private struct StudioView: View {
     }
     .task { await studio.refreshLink() }
     .onOpenURL { if tool == nil { studio.load($0) } }
-    .onChange(of: studio.view) { _, _ in studio.modeChanged() }
-    .onReceive(timer) { _ in studio.playbackTick() }
     .sheet(item: $tool) { tool in
       switch tool {
       case .library: LibraryView(studio: studio)
@@ -140,18 +143,18 @@ private struct StudioView: View {
         } else {
           Label("Drop a video or GIF here", systemImage: "film").font(.headline)
         }
-        Button(studio.source == nil ? "Choose a video…" : "Replace video…") { studio.choose() }
-          .disabled(studio.busy)
+        HStack {
+          Button(studio.source == nil ? "Choose a video…" : "Replace video…") { studio.choose() }
+            .disabled(studio.busy)
+          Button("Timeline…") { openWindow(id: WhatStickers.timelineWindow) }
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(14)
       .background(green.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
 
       VStack(alignment: .leading, spacing: 10) {
-        HStack {
-          timeField("Start", value: Binding(get: { studio.start }, set: studio.setStart))
-          timeField("Length", value: Binding(get: { studio.length }, set: studio.setLength))
-        }
+        ClipTimeFields(studio: studio)
         if let source = studio.sourcePreviewURL {
           TrimTimeline(studio: studio, source: source, tint: green).id(source)
         }
@@ -164,12 +167,13 @@ private struct StudioView: View {
         .pickerStyle(.segmented)
         Text(studio.framing == .fit ? "Fit adds transparent padding." : "Fill crops to the center.")
           .font(.caption).foregroundStyle(.secondary)
-        if !studio.sourceHasAudio {
+        if !studio.hasTimelineAudio {
           Text("No audio · WebP export").font(.caption).foregroundStyle(.secondary)
         }
         HStack {
           Button("Create sticker", action: studio.render)
             .buttonStyle(.borderedProminent).tint(green)
+            .disabled(!studio.canRender)
           Button("Appearance…") { tool = .appearance }
         }
       }
@@ -179,17 +183,6 @@ private struct StudioView: View {
     .padding(18)
     .frame(maxHeight: .infinity)
     .background(.background, in: RoundedRectangle(cornerRadius: 14))
-  }
-
-  private func timeField(_ name: String, value: Binding<Double>) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(name).font(.subheadline)
-      HStack {
-        TextField(name, value: value, format: .number.precision(.fractionLength(0...2)))
-          .labelsHidden()
-        Text("s").foregroundStyle(.secondary)
-      }
-    }
   }
 
   private var preview: some View {
@@ -283,7 +276,29 @@ private struct StudioView: View {
   }
 }
 
-private struct TrimTimeline: View {
+struct ClipTimeFields: View {
+  @ObservedObject var studio: StudioModel
+
+  var body: some View {
+    HStack {
+      timeField("Start", value: Binding(get: { studio.start }, set: studio.setStart))
+      timeField("Length", value: Binding(get: { studio.length }, set: studio.setLength))
+    }
+  }
+
+  private func timeField(_ name: String, value: Binding<Double>) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(name).font(.subheadline)
+      HStack {
+        TextField(name, value: value, format: .number.precision(.fractionLength(0...2)))
+          .labelsHidden()
+        Text("s").foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
+struct TrimTimeline: View {
   @ObservedObject var studio: StudioModel
   let source: URL
   let tint: Color
@@ -391,13 +406,14 @@ private struct TrimTimeline: View {
 
 // Use AVKit's AppKit view directly. The SwiftUI VideoPlayer overlay can abort
 // while loading its view metadata on macOS 27.
-private struct OriginalPlayer: NSViewRepresentable {
+struct OriginalPlayer: NSViewRepresentable {
   let player: AVPlayer
   let framing: Converter.Framing
+  var controls = AVPlayerViewControlsStyle.inline
 
   func makeNSView(context: Context) -> AVPlayerView {
     let view = AVPlayerView()
-    view.controlsStyle = .inline
+    view.controlsStyle = controls
     return view
   }
 

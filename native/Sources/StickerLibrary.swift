@@ -9,6 +9,7 @@ struct SavedSticker: Codable, Identifiable {
   let length: Double
   let framing: Converter.Framing
   let appearance: Converter.Appearance?
+  let timeline: TimelineEdits?
   let hasAudio: Bool?
   let frameTimes: [Int]
   let durationMs: Int
@@ -36,9 +37,11 @@ struct StickerLibrary {
   }
 
   func save(_ media: RenderedSticker, source: URL, start: Double, length: Double,
-            framing: Converter.Framing, appearance: Converter.Appearance) throws -> SavedSticker {
+            framing: Converter.Framing, appearance: Converter.Appearance,
+            timeline: TimelineEdits = TimelineEdits()) throws -> SavedSticker {
     let entry = SavedSticker(id: UUID(), source: source, date: .now, start: start, length: length,
-                             framing: framing, appearance: appearance, hasAudio: media.audio != nil,
+                             framing: framing, appearance: appearance, timeline: timeline,
+                             hasAudio: media.audio != nil,
                              frameTimes: media.frameTimes,
                              durationMs: media.durationMs)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,

@@ -30,6 +30,7 @@ final class StudioModel: ObservableObject {
   @Published private(set) var length = 10.0
   @Published private(set) var framing = Converter.Framing.fit
   @Published private(set) var appearance = Converter.Appearance()
+  @Published private(set) var timeline = TimelineEdits()
   @Published private(set) var output: RenderedSticker?
   @Published private(set) var outputSourceName: String?
   @Published private(set) var savedID: UUID?
@@ -41,7 +42,9 @@ final class StudioModel: ObservableObject {
   @Published private(set) var sendFailed = false
   @Published private(set) var qr: CGImage?
   @Published private(set) var exportURL: URL?
-  @Published var view = PreviewMode.original
+  @Published var view = PreviewMode.original {
+    didSet { if view != oldValue { modeChanged() } }
+  }
   @Published var position = 0.0
   @Published private(set) var playing = false
   @Published var muted = false {
@@ -69,9 +72,14 @@ final class StudioModel: ObservableObject {
   }
 
   var end: Double { min(sourceDuration, start + length) }
+  var hasTimelineAudio: Bool {
+    (sourceHasAudio && timeline.sourceAudio) || !timeline.effects(in: length).isEmpty
+  }
+  var canRender: Bool { source != nil && !busy && (timeline.video || hasTimelineAudio) }
   private var minimumLength: Double { min(0.02, sourceDuration) }
 
   private var audio: AVAudioPlayer?
+  private var playback: Task<Void, Never>?
   private var proxy: PreviewFolder?
   private var job: Task<Void, Never>?
   let converter: Converter
@@ -176,6 +184,7 @@ final class StudioModel: ObservableObject {
     source = input?.source
     sourcePreviewURL = input?.asset.url
     sourceHasAudio = input?.hasAudio ?? true
+    timeline = TimelineEdits()
     sourceDuration = seconds
     self.start = min(max(0, start), max(0, seconds - minimumLength))
     self.length = min(max(minimumLength, length), 10, seconds - self.start)
@@ -226,6 +235,49 @@ final class StudioModel: ObservableObject {
     editChanged()
   }
 
+  func setTimeline(_ edits: TimelineEdits) {
+    guard source != nil, !busy, timeline != edits else { return }
+    original?.pause()
+    timeline = edits
+    original?.isMuted = !edits.sourceAudio
+    editChanged()
+  }
+
+  func importEffect(at position: Double) {
+    let dialog = NSOpenPanel()
+    dialog.allowedContentTypes = TimelineEdits.Sound.fileFormats.keys.compactMap {
+      UTType(filenameExtension: $0)
+    }
+    dialog.message = "Choose a WAV, MP3, or M4A sound effect."
+    guard let source else { return }
+    dialog.begin { result in
+      guard result == .OK, let url = dialog.url, self.source == source else { return }
+      self.run("Opening sound effect…") {
+        let sound = TimelineEdits.Sound.file(url)
+        _ = try sound.inputArguments()
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration).seconds
+        guard duration.isFinite, duration > 0, try await !asset.loadTracks(withMediaType: .audio).isEmpty else {
+          throw StudioError("Choose a sound effect with a playable audio track.")
+        }
+        try Task.checkCancellation()
+        self.addEffect(sound, duration: duration, at: position)
+      }
+    }
+  }
+
+  func addEffect(_ sound: TimelineEdits.Sound, at position: Double) {
+    guard !busy else { return }
+    addEffect(sound, duration: sound.duration, at: position)
+  }
+
+  private func addEffect(_ sound: TimelineEdits.Sound, duration: Double, at position: Double) {
+    original?.pause()
+    timeline.effects.append(.init(sound: sound, duration: duration,
+                                  start: min(max(0, position), max(0, length - 0.01))))
+    editChanged()
+  }
+
   private func editChanged() {
     if output != nil { clearOutput() }
     view = .original
@@ -234,6 +286,8 @@ final class StudioModel: ObservableObject {
   }
 
   private func clearOutput() {
+    playback?.cancel()
+    playback = nil
     audio?.stop()
     audio = nil
     playing = false
@@ -247,14 +301,14 @@ final class StudioModel: ObservableObject {
   }
 
   func render() {
-    guard let source else { return }
+    guard let source, canRender else { return }
     run("Encoding animation…") {
       self.original?.pause()
       self.clearOutput()
       self.view = .original
       let media = try await self.converter.convert(
         source, start: self.start, duration: self.length, framing: self.framing,
-        appearance: self.appearance, allowSilent: true
+        appearance: self.appearance, allowSilent: true, timeline: self.timeline
       ) { @MainActor [weak self] step in
         if !Task.isCancelled {
           self?.status = step
@@ -280,7 +334,7 @@ final class StudioModel: ObservableObject {
       audio = player
       preview = assets
       view = .sticker
-      status = media.audio == nil ? "Sticker ready. This source has no audio, so export as WebP."
+      status = media.audio == nil ? "Sticker ready. Export as WebP."
         : "Sticker ready."
     } catch is CancellationError {
       clearOutput()
@@ -291,12 +345,14 @@ final class StudioModel: ObservableObject {
     }
   }
 
-  func modeChanged() {
+  private func modeChanged() {
     if view == .sticker {
       original?.pause()
     } else {
       audio?.pause()
       playing = false
+      playback?.cancel()
+      playback = nil
     }
   }
 
@@ -304,14 +360,22 @@ final class StudioModel: ObservableObject {
     guard let audio else { return }
     if audio.isPlaying {
       audio.pause()
+      playback?.cancel()
+      playback = nil
     } else {
       if position >= audio.duration { seek(0) }
       audio.play()
+      playback = Task { [weak self] in
+        while !Task.isCancelled, self?.playing == true {
+          do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+          self?.playbackTick()
+        }
+      }
     }
     playing = audio.isPlaying
   }
 
-  func playbackTick() {
+  private func playbackTick() {
     guard playing, let audio else { return }
     position = audio.isPlaying ? audio.currentTime : audio.duration
     playing = audio.isPlaying
@@ -319,7 +383,7 @@ final class StudioModel: ObservableObject {
 
   func seek(_ time: Double) {
     guard let audio else { return }
-    position = min(time, audio.duration)
+    position = min(max(0, time), audio.duration)
     audio.currentTime = position
   }
 
@@ -328,7 +392,7 @@ final class StudioModel: ObservableObject {
     run("Saving to library…") {
       let entry = try self.library.save(output, source: source, start: self.start,
                                         length: self.length, framing: self.framing,
-                                        appearance: self.appearance)
+                                        appearance: self.appearance, timeline: self.timeline)
       self.savedID = entry.id
       self.status = "Saved to your sticker library."
     }
@@ -342,6 +406,8 @@ final class StudioModel: ObservableObject {
       self.setSource(input, start: entry.start, length: entry.length)
       self.framing = entry.framing
       self.appearance = entry.appearance ?? Converter.Appearance()
+      self.timeline = entry.timeline ?? TimelineEdits()
+      self.original?.isMuted = !self.timeline.sourceAudio
       try await self.showSticker(media, sourceName: entry.sourceName, savedID: entry.id)
     }
   }

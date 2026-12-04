@@ -53,6 +53,8 @@ FFMPEG_PATH=/path/to/ffmpeg npm start
 4. Choose **Export…** to set a name and save the media files or a ZIP. A source with no audio exports as WebP only. If the name exists, the app adds a number to the new export.
 5. To send a sound sticker, choose **Link device** first, then **Send to myself**. Open **Message yourself** on your phone to confirm receipt and playback.
 
+Open **Timeline…** for a separate editor window. Trim the clip, remove or restore its video and original audio independently, and drag sound effects into position. Choose a built-in effect or import a WAV, MP3, or M4A file. **Create & Preview** plays the finished mix when you press Play. Removing video leaves a black sticker canvas.
+
 To link, use **WhatsApp → Linked Devices → Link a device** on your phone to scan the QR code. Use **Check connection** to verify the saved link. If it expires, clear it and link again. After an unconfirmed send, check your chat before choosing **Retry send**.
 
 - Choose **Save to Library** to keep the sticker and edit settings on this Mac. Open it again, find the local library in Finder, or move an entry to Trash. A saved sticker can still play and export if the source moves.
