@@ -3,7 +3,7 @@ import Foundation
 
 @main
 struct StickerCLI {
-  static let usage = "Usage: sticker CLIP.mp4 [--export NEW_DIRECTORY]"
+  static let usage = "Usage: sticker CLIP.(mp4|mov) [--export NEW_DIRECTORY]"
   static func run(_ args: [String]) async throws {
     if args == ["--help"] || args == ["-h"] {
       print(usage)

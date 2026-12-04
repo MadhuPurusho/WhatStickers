@@ -167,7 +167,7 @@ window.addEventListener('drop', event => {
   delete dropzone.dataset.over;
   if (!canDropVideo()) return;
   if (event.dataTransfer.files.length !== 1) {
-    status('Drop one MP4 at a time.', 'error');
+    status('Drop one MP4 or MOV at a time.', 'error');
     return;
   }
   void chooseVideo('drop', event.dataTransfer.files[0]);

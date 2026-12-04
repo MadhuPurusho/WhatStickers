@@ -1,8 +1,8 @@
 # WhatStickers
 
-WhatStickers turns an MP4 into an animated WhatsApp sticker with its original sound. The desktop app lets you trim the clip, preview the animation and audio together, export both media files, and send the complete sticker to **Message yourself**.
+WhatStickers turns an MP4 or MOV into an animated WhatsApp sticker with its original sound. The desktop app lets you trim the clip, preview the animation and audio together, export both media files, and send the complete sticker to **Message yourself**.
 
-- Choose an MP4 with an audio track and trim a clip up to 10 seconds.
+- Choose an MP4 or MOV with an audio track and trim a clip up to 10 seconds.
 - Preview the sticker with playback, scrubbing, and mute controls.
 - Export `sticker.webp` and `audio.ogg` locally or send the combined sound sticker through a linked WhatsApp device.
 
@@ -18,7 +18,7 @@ open "native/.build/WhatStickers.app"
 ./native/test.sh
 ```
 
-Drop an MP4 into the window or choose one with the file picker. Set a start time and length, then choose **Create sticker**. From the preview you can export locally or choose **Send to myself**. To pair ahead of time, choose **WhatsApp → Link device** and scan the QR code in the window from **Linked devices** on your phone. The app bundles the CLI and FFmpeg, so opening the built bundle does not require the build tools.
+Drop an MP4 or MOV into the window or choose one with the file picker. Set a start time and length, then choose **Create sticker**. From the preview you can export locally or choose **Send to myself**. To pair ahead of time, choose **WhatsApp → Link device** and scan the QR code in the window from **Linked devices** on your phone. The app bundles the CLI and FFmpeg, so opening the built bundle does not require the build tools.
 
 ```sh
 ./native/.build/sticker clip.mp4 --export ./new-export
@@ -48,7 +48,7 @@ FFMPEG_PATH=/path/to/ffmpeg npm start
 
 ## Make a sticker
 
-1. Drop an MP4 anywhere in the WhatStickers window or select **Choose a video**.
+1. Drop an MP4 or MOV anywhere in the WhatStickers window or select **Choose a video**.
 2. Set the **Start time** and **Clip length**. Use **Original** to find the part you want.
 3. Choose **Create sticker**, then listen to the result in **Preview**.
 4. Choose **Export files** to save the WebP and Ogg files in a new subfolder, or choose **Send to myself** to send a single sound sticker in WhatsApp.
@@ -60,20 +60,20 @@ For the first send, open **WhatsApp → Linked Devices → Link a device** on yo
 Export media locally. The output directory must be new.
 
 ```sh
-npm run sticker -- "/path/to/clip.mp4" --export ./sticker-preview
+npm run sticker -- "/path/to/clip.mov" --export ./sticker-preview
 ```
 
 Send a sticker to your WhatsApp self-chat.
 
 ```sh
-npm run sticker -- "/path/to/clip.mp4"
+npm run sticker -- "/path/to/clip.mov"
 ```
 
 The CLI uses the first 10 seconds and shares the app’s saved link. If you have yet to pair, it displays a QR code in the terminal. Keep the code out of screenshots and logs.
 
 ## Privacy and linked devices
 
-- Preview and export work offline. FFmpeg reads the selected MP4 and writes temporary conversion files. Exported media stays in the folder you choose.
+- Preview and export work offline. FFmpeg reads the selected MP4 or MOV and writes temporary conversion files. Exported media stays in the folder you choose.
 - Sending uploads the encoded WebP and Ogg Opus tracks to WhatsApp. Full chat history sync is disabled. WhatsApp still supplies the account and device identifiers, Signal keys, and protocol state a linked device needs.
 - On macOS, the Electron build keeps its encrypted session in its original application support directory. macOS Keychain protects the encryption key. WhatStickers verifies the encrypted copy before removing an older project-local `.wa-auth` session. [Electron credential storage](https://www.electronjs.org/docs/latest/api/safe-storage)
 - **Manage link → Clear saved link** clears the app’s local copy. To revoke the linked device on your account, open **WhatsApp → Linked Devices** on your phone and log out the WhatStickers session.
@@ -85,7 +85,7 @@ The CLI uses the first 10 seconds and shares the app’s saved link. If you have
 | --- | --- |
 | `npm ci` fails | Run `node --version` and confirm you have Node.js 22.12 or newer. Installation needs internet access to fetch dependencies and FFmpeg. |
 | FFmpeg is missing or lacks an encoder | Use `FFMPEG_PATH` with a build that includes `libwebp_anim` and `libopus`. |
-| WhatStickers rejects the input | Choose an MP4 with an audio track and a clip no longer than 10 seconds. |
+| WhatStickers rejects the input | Choose an MP4 or MOV with an audio track and a clip no longer than 10 seconds. |
 | The saved link expired | Clear it under **Manage link** and pair again with your phone. |
 | The sticker arrives without audible sound | Open it in an up-to-date WhatsApp client that supports sound stickers and tap the sticker’s play control. |
 

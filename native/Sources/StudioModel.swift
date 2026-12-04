@@ -2,6 +2,7 @@ import AVKit
 import AppKit
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class StudioModel: ObservableObject {
@@ -14,7 +15,7 @@ final class StudioModel: ObservableObject {
   @Published var length = 10.0
   @Published private(set) var output: RenderedSticker?
   @Published private(set) var preview: PreviewAssets?
-  @Published private(set) var status = "Choose an MP4 with sound."
+  @Published private(set) var status = "Choose an MP4 or MOV with sound."
   @Published private(set) var failed = false
   @Published private(set) var busy = false
   @Published private(set) var linked = false
@@ -70,7 +71,7 @@ final class StudioModel: ObservableObject {
 
   func choose() {
     let dialog = NSOpenPanel()
-    dialog.allowedContentTypes = [.mpeg4Movie]
+    dialog.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
     dialog.begin { result in
       if result == .OK, let url = dialog.url { self.load(url) }
     }
@@ -78,10 +79,10 @@ final class StudioModel: ObservableObject {
 
   func load(_ url: URL) {
     run("Opening video…") {
-      guard url.pathExtension.lowercased() == "mp4",
+      guard ["mp4", "mov"].contains(url.pathExtension.lowercased()),
         try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
       else {
-        throw StudioError("Choose a regular MP4 file.")
+        throw StudioError("Choose a regular MP4 or MOV file.")
       }
       let asset = AVURLAsset(url: url)
       let seconds = try await asset.load(.duration).seconds
@@ -89,7 +90,7 @@ final class StudioModel: ObservableObject {
         throw StudioError("The video has no usable duration.")
       }
       guard try await !asset.loadTracks(withMediaType: .audio).isEmpty else {
-        throw StudioError("The MP4 needs an audio track.")
+        throw StudioError("The video needs an audio track.")
       }
       try Task.checkCancellation()
       self.original?.pause()

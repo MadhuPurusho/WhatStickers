@@ -48,7 +48,8 @@ async function runJob(kind, action) {
 
 async function selectSource(path) {
   const info = await validateMp4(path);
-  const url = `sticker-source://clip/${randomUUID()}.mp4`;
+  const extension = extname(path).toLowerCase();
+  const url = `sticker-source://clip/${randomUUID()}${extension}`;
   source = { path, url };
   rendered = undefined;
   lastExport = undefined;
@@ -69,7 +70,7 @@ async function serveSource(request) {
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${info.size}` } });
   }
   const headers = {
-    'Content-Type': 'video/mp4',
+    'Content-Type': extname(active.path).toLowerCase() === '.mov' ? 'video/quicktime' : 'video/mp4',
     'Cache-Control': 'no-store',
     'Accept-Ranges': 'bytes',
     'Content-Length': String(end - start + 1),
@@ -122,15 +123,15 @@ function handle(channel, action) {
 
 handle('pick', () => runJob('source', async () => {
   const result = await dialog.showOpenDialog(window, {
-    title: 'Choose an MP4',
+    title: 'Choose a video',
     properties: ['openFile'],
-    filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
+    filters: [{ name: 'Video', extensions: ['mp4', 'mov'] }],
   });
   return result.canceled ? null : selectSource(result.filePaths[0]);
 }));
 handle('drop', path => runJob('source', () => selectSource(path)));
 handle('convert', ({ start, duration }) => runJob('convert', async current => {
-  if (!source) throw new Error('Choose an MP4 first.');
+  if (!source) throw new Error('Choose a video first.');
   rendered = undefined;
   lastExport = undefined;
   rendered = await convertMp4(source.path, {

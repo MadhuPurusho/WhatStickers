@@ -62,7 +62,7 @@ final class ChildProcess: @unchecked Sendable {
         in: .whitespacesAndNewlines)
       throw StudioError(
         text.contains("matches no streams") && text.contains("0:a:0")
-          ? "The MP4 needs an audio track." : (text.isEmpty ? "FFmpeg failed." : text))
+          ? "The video needs an audio track." : (text.isEmpty ? "FFmpeg failed." : text))
     }
   }
 }
@@ -82,10 +82,10 @@ struct Converter {
     _ input: URL, start: Double = 0, duration: Double = 10,
     progress: @Sendable (String) -> Void = { _ in }
   ) async throws -> RenderedSticker {
-    guard input.pathExtension.lowercased() == "mp4",
+    guard ["mp4", "mov"].contains(input.pathExtension.lowercased()),
       try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
     else {
-      throw StudioError("Choose a regular MP4 file.")
+      throw StudioError("Choose a regular MP4 or MOV file.")
     }
     guard start.isFinite, start >= 0, duration.isFinite, duration > 0, duration <= 10 else {
       throw StudioError("Choose a valid start and a clip length of up to 10 seconds.")

@@ -116,7 +116,7 @@ private struct StudioView: View {
             .font(.headline).lineLimit(2)
           Text(seconds(studio.sourceDuration)).foregroundStyle(.secondary)
         } else {
-          Label("Drop an MP4 here", systemImage: "film").font(.headline)
+          Label("Drop an MP4 or MOV here", systemImage: "film").font(.headline)
         }
         Button(studio.source == nil ? "Choose a video…" : "Replace video…") { studio.choose() }
           .disabled(studio.busy)

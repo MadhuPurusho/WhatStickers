@@ -22,7 +22,7 @@ async function ffmpeg(args, signal) {
       throw new Error('FFmpeg is missing. Install it or set FFMPEG_PATH to the executable.');
     }
     if (error.stderr?.includes("Stream map '0:a:0' matches no streams")) {
-      throw new Error('The MP4 needs an audio track to make a sound sticker.');
+      throw new Error('The video needs an audio track to make a sound sticker.');
     }
     throw new Error(error.stderr?.trim() || `FFmpeg failed (${error.code ?? error.signal}).`);
   }
@@ -52,9 +52,11 @@ function normalizeFrameTiming(webp, frameRate) {
 }
 
 export async function validateMp4(input) {
-  if (extname(input).toLowerCase() !== '.mp4') throw new Error('Choose an MP4 file.');
+  if (!['.mp4', '.mov'].includes(extname(input).toLowerCase())) {
+    throw new Error('Choose an MP4 or MOV file.');
+  }
   const info = await stat(input);
-  if (!info.isFile()) throw new Error('Choose a regular MP4 file.');
+  if (!info.isFile()) throw new Error('Choose a regular MP4 or MOV file.');
   return info;
 }
 

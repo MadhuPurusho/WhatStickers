@@ -7,7 +7,7 @@ import { convertMp4, exportSticker, validateMp4 } from './media.mjs';
 import { sendToSelf } from './sound-message.mjs';
 import { withWhatsApp } from './whatsapp.mjs';
 
-const usage = 'Usage: npm run sticker -- CLIP.mp4 [--export NEW_DIRECTORY]';
+const usage = 'Usage: npm run sticker -- CLIP.(mp4|mov) [--export NEW_DIRECTORY]';
 
 async function main() {
   const { values, positionals } = parseArgs({
