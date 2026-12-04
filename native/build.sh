@@ -19,6 +19,7 @@ resources="$app/Contents/Resources"
 mkdir -p "$bin" "$resources"
 cp Info.plist "$app/Contents/Info.plist"
 cp ../LICENSE "$resources/WhatStickers-LICENSE"
+cp Assets/WhatStickers.icns "$resources/WhatStickers.icns"
 (cd sender && MACOSX_DEPLOYMENT_TARGET=14.0 \
     CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -mmacosx-version-min=14.0" \
     go build -trimpath -o "../$bin/sticker-sender" .)
