@@ -7,7 +7,7 @@ let storage;
 export async function systemSession() {
   if (storage) return storage;
   const { app, safeStorage } = await import('electron');
-  if (!app?.isReady()) throw new Error('Run Sticker Studio to access the system credential store.');
+  if (!app?.isReady()) throw new Error('Run WhatStickers to access the system credential store.');
 
   async function ensureProtectedStorage() {
     const available = await safeStorage.isAsyncEncryptionAvailable();

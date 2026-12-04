@@ -13,7 +13,7 @@ if ! lipo "$ffmpeg_bin" -verify_arch "$arch"; then
     exit 1
 fi
 
-app='.build/Sticker Studio.app'
+app='.build/WhatStickers.app'
 bin="$app/Contents/MacOS"
 resources="$app/Contents/Resources"
 mkdir -p "$bin" "$resources"
@@ -25,7 +25,7 @@ cp ../LICENSE "$resources/WhatStickers-LICENSE"
 swiftc -target "$arch-apple-macos14.0" -O -parse-as-library Sources/Media.swift Sources/StickerCLI.swift -o "$bin/sticker"
 swiftc -target "$arch-apple-macos14.0" -O -parse-as-library \
     Sources/Media.swift Sources/WhatsAppHelper.swift Sources/StickerPreview.swift \
-    Sources/StudioModel.swift Sources/StickerStudio.swift -o "$bin/StickerStudio"
+    Sources/StudioModel.swift Sources/WhatStickers.swift -o "$bin/WhatStickers"
 cp "$ffmpeg_bin" "$bin/ffmpeg"
 for notice in LICENSE README; do
     if [ -f "$ffmpeg_bin.$notice" ]; then cp "$ffmpeg_bin.$notice" "$resources/ffmpeg.$notice"; fi
@@ -36,6 +36,6 @@ codesign --force --sign - "$bin/sticker"
 codesign --force --sign - "$bin/ffmpeg"
 codesign --force --sign - "$app"
 for tool in sticker sticker-sender ffmpeg; do
-    ln -sfn "Sticker Studio.app/Contents/MacOS/$tool" ".build/$tool"
+    ln -sfn "WhatStickers.app/Contents/MacOS/$tool" ".build/$tool"
 done
 printf 'Built %s/%s\n' "$PWD" "$app"

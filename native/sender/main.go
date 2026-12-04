@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string, gui bool) error {
 		report("status", status)
 		return nil
 	}
-	store.SetOSInfo(service, [3]uint32{1, 0, 0})
+	store.SetOSInfo(appName, [3]uint32{1, 0, 0})
 	client := wa.NewClient(device, nil)
 	client.ManualHistorySyncDownload = true
 	ready := make(chan error, 1)

@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 )
 
-const service = "Sticker Studio Native"
+const appName = "WhatStickers"
 
 func openStore(ctx context.Context, path string, key []byte) (*sqlstore.Container, error) {
 	uri := url.URL{Scheme: "file", Path: path}
@@ -28,7 +28,16 @@ func session(ctx context.Context, create bool) (*sqlstore.Container, func(), err
 	if err != nil {
 		return nil, nil, err
 	}
-	dir := filepath.Join(home, "Sticker Studio", "native")
+	dir := filepath.Join(home, appName, "native")
+	service := appName + " Native"
+	// Existing links must use their original database and Keychain item together.
+	legacy := filepath.Join(home, "Sticker Studio", "native")
+	if _, err := os.Stat(filepath.Join(legacy, "session.db")); err == nil {
+		dir = legacy
+		service = "Sticker Studio Native"
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, err
+	}
 	path := filepath.Join(dir, "session.db")
 	if !create {
 		if _, err = os.Stat(path); errors.Is(err, os.ErrNotExist) {
@@ -46,7 +55,7 @@ func session(ctx context.Context, create bool) (*sqlstore.Container, func(), err
 	}
 	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		lock.Close()
-		return nil, nil, errors.New("another Sticker Studio operation is using this link")
+		return nil, nil, errors.New("another WhatStickers operation is using this link")
 	}
 	success := false
 	defer func() {

@@ -3,11 +3,11 @@ import Combine
 import SwiftUI
 
 @main
-struct StickerStudio: App {
+struct WhatStickers: App {
   @StateObject private var studio = StudioModel()
 
   var body: some Scene {
-    Window("Sticker Studio", id: "studio") {
+    Window("WhatStickers", id: "studio") {
       StudioView(studio: studio)
         .onOpenURL { studio.load($0) }
     }
@@ -23,7 +23,7 @@ private struct StudioView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        Text("Sticker Studio").font(.largeTitle.bold())
+        Text("WhatStickers").font(.largeTitle.bold())
         Spacer()
         Label(
           studio.linked ? "WhatsApp linked" : "WhatsApp unlinked",

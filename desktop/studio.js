@@ -335,7 +335,7 @@ function onProgress({ event, detail }) {
   if (event === 'closePending') {
     status('Cancelling before closing…');
   }
-  if (event === 'closeBusy') status('Wait for the current action to finish before closing Sticker Studio.');
+  if (event === 'closeBusy') status('Wait for the current action to finish before closing WhatStickers.');
 }
 
 if (api) {
@@ -343,7 +343,7 @@ if (api) {
   request('session').then(saved => updateSession(saved ? 'linked' : 'unlinked'))
     .catch(error => status(error.message, 'error'));
 } else {
-  byId('studio-description').textContent = 'Open Launch Sticker Studio.command in Finder to use Sticker Studio.';
+  byId('studio-description').textContent = 'Open Launch WhatStickers.command in Finder to use WhatStickers.';
   byId('session-state').hidden = true;
   byId('manage-link').textContent = 'Desktop app required';
   byId('status-row').hidden = true;

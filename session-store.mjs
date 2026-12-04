@@ -17,7 +17,7 @@ async function withLock(directory, action) {
   try {
     closeSync(openSync(lock, 'wx', 0o600));
   } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Another Sticker Studio process is using the WhatsApp session. Quit it and try again.');
+    if (error.code === 'EEXIST') throw new Error('Another WhatStickers process is using the WhatsApp session. Quit it and try again.');
     throw error;
   }
   const unlock = () => unlinkSync(lock);

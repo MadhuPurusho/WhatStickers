@@ -67,7 +67,7 @@ async function main() {
 
 function printError(error) {
   const message = error.code === 'LINK_EXPIRED'
-    ? 'The WhatsApp link expired. Open Sticker Studio, clear the saved link, and pair again.'
+    ? 'The WhatsApp link expired. Open WhatStickers, clear the saved link, and pair again.'
     : error.message;
   console.error(message);
   process.exitCode = 1;
@@ -75,6 +75,7 @@ function printError(error) {
 
 if (process.versions.electron) {
   const { app } = await import('electron');
+  // Electron uses this name to look up the existing encryption key.
   app.setName('Sticker Studio');
   app.whenReady().then(main).catch(printError).finally(() => app.exit(process.exitCode ?? 0));
 } else {

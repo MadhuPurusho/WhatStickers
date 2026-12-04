@@ -10,6 +10,7 @@ import { convertMp4, exportSticker, validateMp4 } from '../media.mjs';
 import { sendToSelf } from '../sound-message.mjs';
 import { forgetWhatsAppSession, hasWhatsAppSession, withWhatsApp } from '../whatsapp.mjs';
 
+// Electron uses this name to look up the existing encryption key.
 app.setName('Sticker Studio');
 protocol.registerSchemesAsPrivileged([{
   scheme: 'sticker-source',
@@ -175,7 +176,7 @@ handle('forget', () => runJob('forget', async () => {
   const result = await dialog.showMessageBox(window, {
     type: 'question',
     message: 'Clear the saved WhatsApp link?',
-    detail: 'Sticker Studio will ask you to link again. To remove the device from your account, use Linked Devices on your phone.',
+    detail: 'WhatStickers will ask you to link again. To remove the device from your account, use Linked Devices on your phone.',
     buttons: ['Keep link', 'Clear saved link'],
     defaultId: 0,
     cancelId: 0,
@@ -187,7 +188,7 @@ handle('forget', () => runJob('forget', async () => {
 
 async function openWindow() {
   window = new BrowserWindow({
-    title: 'Sticker Studio',
+    title: 'WhatStickers',
     width: 1136,
     height: 838,
     minWidth: 480,
@@ -239,7 +240,7 @@ if (!app.requestSingleInstanceLock()) {
     await openWindow();
     app.on('activate', () => { if (!window) void openWindow(); });
   }).catch(error => {
-    dialog.showErrorBox('Sticker Studio could not open', error.message);
+    dialog.showErrorBox('WhatStickers could not open', error.message);
     app.quit();
   });
 }
